@@ -14,6 +14,10 @@ from scientiagraph.bronze.scanner import scan_folder
 from scientiagraph.config import load_config
 from scientiagraph.contracts import ScanRequest
 from scientiagraph.db.connection import connect_db, finish_run, init_db, start_run
+from scientiagraph.gold.gephi_exporter import export_gold_products
+from scientiagraph.gold.jaccard import build_jaccard_matrix
+from scientiagraph.gold.movements import build_movement_networks
+from scientiagraph.gold.presence import build_author_presence, load_periodization_scheme
 from scientiagraph.silver.author_disambiguator import run_author_disambiguation
 from scientiagraph.silver.curation import (
     export_sprint1_human_review_package,
@@ -167,10 +171,101 @@ def run_sprint2_pipeline(
         conn.close()
 
 
+def run_sprint3_gold_pipeline(
+    db_path: Path,
+    gold_dir: Path,
+    report_dir: Path,
+    esquema_id: str = "bienal_2016_2025",
+    only_orcid_confirmed: bool = False,
+    only_strict_6: bool = False,
+    config_dir: Optional[Path] = None,
+) -> dict:
+    """Executa o pipeline da Camada Gold (presença, redes direcionadas, Jaccard 17x17 e exportação Gephi)."""
+    config = load_config(config_dir)
+    conn = connect_db(db_path)
+    init_db(conn, config)
+    run_id = start_run(conn, stage="gold_build", config_hash=config.config_hash, notes=f"esquema={esquema_id}")
+
+    try:
+        scheme = load_periodization_scheme(conn, esquema_id)
+        pres_res = build_author_presence(
+            conn,
+            run_id,
+            scheme,
+            only_orcid_confirmed=only_orcid_confirmed,
+            only_strict_6=only_strict_6,
+        )
+        mov_res = build_movement_networks(conn, run_id, scheme, only_strict_6=only_strict_6)
+        jac_res = build_jaccard_matrix(
+            conn,
+            run_id,
+            scheme,
+            only_orcid_confirmed=only_orcid_confirmed,
+            only_strict_6=only_strict_6,
+        )
+        exp_res = export_gold_products(conn, esquema_id, mov_res, jac_res, gold_dir)
+
+        # Estatística de curadoria dos autores usados (transparência metodológica)
+        aut_cur = conn.execute(
+            """
+            SELECT desambiguacao_metodo, COUNT(*) AS n
+            FROM autor WHERE ativo = 1
+            GROUP BY desambiguacao_metodo
+            """
+        ).fetchall()
+
+        summary = {
+            "run_id": run_id,
+            "db_path": str(db_path.resolve()),
+            "esquema_id": esquema_id,
+            "filtros": {
+                "only_orcid_confirmed": only_orcid_confirmed,
+                "only_strict_6": only_strict_6,
+            },
+            "status_curadoria_autores": {r["desambiguacao_metodo"] or "nulo": r["n"] for r in aut_cur},
+            "presence": pres_res,
+            "movements": {
+                "total_movimentacoes_individuais": mov_res["total_movimentacoes_individuais"],
+                "global_scales": mov_res["global_scales"],
+                "transitions_summary": [
+                    {
+                        "transicao": t["transicao_codigo"],
+                        "label": f"{t['label_origem']} -> {t['label_destino']}",
+                        "total_movimentacoes": t["total_movimentacoes_autores"],
+                        "circulacao_nova": t["total_circulacao_nova"],
+                        "total_arestas": t["total_arestas"],
+                    }
+                    for t in mov_res["transitions"]
+                ],
+            },
+            "jaccard": {
+                "periodo_escopo": jac_res["periodo_escopo"],
+                "dimensao_matriz": jac_res["dimensao_matriz"],
+                "periodicos_com_dados": jac_res["periodicos_com_dados"],
+                "periodicos_sem_dados_auditados": jac_res["periodicos_sem_dados_auditados"],
+                "autores_por_periodico": jac_res["autores_por_periodico"],
+                "top_10_pares_jaccard": jac_res["top_10_pares_jaccard"],
+            },
+            "exports": exp_res,
+        }
+
+        report_dir.mkdir(parents=True, exist_ok=True)
+        (report_dir / f"sprint3_gold_{esquema_id}.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        finish_run(conn, run_id, status="completed", summary=summary)
+        return summary
+    except Exception as exc:
+        finish_run(conn, run_id, status="failed", notes=str(exc))
+        raise
+    finally:
+        conn.close()
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="scientiagraph",
-        description="ScientiaGraph — Sprints 1 & 2: Ingestão Bronze, Validação, Reconciliação Determinística e OpenRefine",
+        description="ScientiaGraph — Plataforma de Curadoria e Análise de Redes Científicas",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -187,6 +282,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     p_s2.add_argument("--openrefine-dir", default="data/openrefine", help="Diretório dos CSVs para OpenRefine")
     p_s2.add_argument("--reports", default="data/reports", help="Diretório para relatórios JSON")
     p_s2.add_argument("--config-dir", default=None, help="Diretório alternativo de arquivos YAML")
+
+    p_s3 = sub.add_parser("build-gold", help="Sprint 3: tabela de presença, 4 redes direcionadas, Jaccard 17x17 e exportação Gephi/Parquet")
+    p_s3.add_argument("--db", default="data/scientiagraph.db", help="Caminho do banco SQLite")
+    p_s3.add_argument("--gold-dir", default="data/gold", help="Diretório de exportação dos produtos Gold e Gephi")
+    p_s3.add_argument("--reports", default="data/reports", help="Diretório para relatórios JSON")
+    p_s3.add_argument("--scheme", default="bienal_2016_2025", help="Esquema de periodização (ex.: bienal_2016_2025, qualis_2015_2025)")
+    p_s3.add_argument("--only-orcid", action="store_true", help="Sensibilidade: considerar apenas autores confirmados por ORCID")
+    p_s3.add_argument("--only-strict-6", action="store_true", help="Sensibilidade: restringir aos 6 periódicos do critério estrito Qualis")
+    p_s3.add_argument("--config-dir", default=None, help="Diretório alternativo de arquivos YAML")
 
     p_dec = sub.add_parser("record-decision", help="Registra decisão do pesquisador sobre divergência metodológica")
     p_dec.add_argument("--db", default="data/scientiagraph.db")
@@ -225,6 +329,19 @@ def main(argv: Optional[list[str]] = None) -> int:
             review_dir=Path(args.review_dir),
             openrefine_dir=Path(args.openrefine_dir),
             report_dir=Path(args.reports),
+            config_dir=Path(args.config_dir) if args.config_dir else None,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "build-gold":
+        res = run_sprint3_gold_pipeline(
+            db_path=Path(args.db),
+            gold_dir=Path(args.gold_dir),
+            report_dir=Path(args.reports),
+            esquema_id=args.scheme,
+            only_orcid_confirmed=args.only_orcid,
+            only_strict_6=args.only_strict_6,
             config_dir=Path(args.config_dir) if args.config_dir else None,
         )
         print(json.dumps(res, ensure_ascii=False, indent=2))
