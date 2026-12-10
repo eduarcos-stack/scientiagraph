@@ -215,7 +215,7 @@ def render_temporal_config(conn: sqlite3.Connection, db_path: Path) -> None:
             ]
         )
         st.subheader("Esquemas de Periodização Cadastrados")
-        st.dataframe(df_s, use_container_width=True, hide_index=True)
+        st.dataframe(df_s, width="stretch", hide_index=True)
 
     col_run, col_new = st.columns(2)
     with col_run:
@@ -341,7 +341,7 @@ def render_networks_and_matrices(conn: sqlite3.Connection) -> None:
             min_w = c2.slider("Peso mínimo de aresta (autores distintos)", 1, 30, 3)
 
             fig_net = make_plotly_movement_network(conn, sel_scheme, sel_tr, min_edge_weight=min_w)
-            st.plotly_chart(fig_net, use_container_width=True)
+            st.plotly_chart(fig_net, width="stretch")
 
             po, pd_c = sel_tr.split("_", 1)
             edge_rows = conn.execute(
@@ -359,7 +359,7 @@ def render_networks_and_matrices(conn: sqlite3.Connection) -> None:
                 (sel_scheme, po, pd_c),
             ).fetchall()
             st.subheader(f"Top fluxos direcionados em {po} → {pd_c}")
-            st.dataframe(pd.DataFrame([dict(r) for r in edge_rows]), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame([dict(r) for r in edge_rows]), width="stretch", hide_index=True)
 
     with tab_jac:
         has_jac = conn.execute(
@@ -369,7 +369,7 @@ def render_networks_and_matrices(conn: sqlite3.Connection) -> None:
             st.warning(f"Matriz de Jaccard não construída para `{sel_scheme}`. Execute a Camada Gold na Tela 7.")
         else:
             fig_jac = make_plotly_jaccard_heatmap(conn, sel_scheme)
-            st.plotly_chart(fig_jac, use_container_width=True)
+            st.plotly_chart(fig_jac, width="stretch")
 
             j_rows = conn.execute(
                 """
@@ -387,7 +387,7 @@ def render_networks_and_matrices(conn: sqlite3.Connection) -> None:
                 (sel_scheme,),
             ).fetchall()
             st.subheader("Top pares de periódicos por similaridade de Jaccard (preservando interseção, união, N_A e N_B)")
-            st.dataframe(pd.DataFrame([dict(r) for r in j_rows]), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame([dict(r) for r in j_rows]), width="stretch", hide_index=True)
 
     with tab_comp:
         report_json = Path("data/reports") / f"sprint5_analytics_{sel_scheme}.json"
@@ -404,16 +404,16 @@ def render_networks_and_matrices(conn: sqlite3.Connection) -> None:
             col_a, col_b = st.columns(2)
             with col_a:
                 st.subheader("Trajetórias Autorais por Transição")
-                st.dataframe(tr_df, use_container_width=True, hide_index=True)
+                st.dataframe(tr_df, width="stretch", hide_index=True)
             with col_b:
                 st.subheader("Modelo Nulo por Permutação (Observado vs Esperado)")
                 null_df = pd.DataFrame(data_s5["modelo_nulo_permutacao"]["por_transicao"])
-                st.dataframe(null_df, use_container_width=True, hide_index=True)
+                st.dataframe(null_df, width="stretch", hide_index=True)
 
             # Endogenia editorial
             st.subheader("Endogenia Editorial (denominador = ocorrências com afiliação observada)")
             end_df = pd.DataFrame(data_s5["endogenia_editorial"]["por_periodico"])
-            st.dataframe(end_df, use_container_width=True, hide_index=True)
+            st.dataframe(end_df, width="stretch", hide_index=True)
 
             # Sensibilidade e Coautoria
             c_s1, c_s2 = st.columns(2)
@@ -423,13 +423,13 @@ def render_networks_and_matrices(conn: sqlite3.Connection) -> None:
                     {"cenario": k, **{kk: vv for kk, vv in v.items() if kk != "movimentacoes_por_transicao"}}
                     for k, v in data_s5["analise_sensibilidade"]["cenarios"].items()
                 ]
-                st.dataframe(pd.DataFrame(sens_rows), use_container_width=True, hide_index=True)
+                st.dataframe(pd.DataFrame(sens_rows), width="stretch", hide_index=True)
             with c_s2:
                 st.subheader("Coautoria × Circulação (Objetivo Específico 5)")
                 co = data_s5["rede_coautoria"]
                 st.metric("Spearman ρ (grau × nº periódicos)", co["correlacao_spearman_grau_vs_periodicos"]["rho"])
                 st.metric("Spearman ρ (força × nº periódicos)", co["correlacao_spearman_forca_vs_periodicos"]["rho"])
-                st.dataframe(pd.DataFrame(co["top_10_autores_centrais"]), use_container_width=True, hide_index=True)
+                st.dataframe(pd.DataFrame(co["top_10_autores_centrais"]), width="stretch", hide_index=True)
 
             # Top fluxos excedentes do modelo nulo
             st.subheader("Top Fluxos Direcionados vs Modelo Nulo (z-score)")
@@ -443,7 +443,7 @@ def render_networks_and_matrices(conn: sqlite3.Connection) -> None:
                     color="razao_obs_nulo",
                     title="Excesso de Circulação sobre o Modelo Nulo (z-score)",
                 )
-                st.plotly_chart(fig_z, use_container_width=True)
+                st.plotly_chart(fig_z, width="stretch")
 
     with tab_abd:
         st.subheader("Quadro de Interpretação Abdutiva (Evidências ≠ Hipóteses ≠ Concorrentes ≠ Testes)")
@@ -526,7 +526,7 @@ def render_decision_history(conn: sqlite3.Connection) -> None:
             LIMIT 300
             """
         ).fetchall()
-        st.dataframe(pd.DataFrame([dict(r) for r in decs]), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame([dict(r) for r in decs]), width="stretch", hide_index=True)
 
         reversible = [r for r in decs if r["revertida"] == 0 and not str(r["acao"]).startswith("reversao_de_")]
         if reversible:
@@ -555,19 +555,19 @@ def render_decision_history(conn: sqlite3.Connection) -> None:
         or_rows = conn.execute(
             "SELECT or_id, projeto_nome, alvo_entidade, substr(operacoes_sha256, 1, 16) || '…' AS sha256, responsavel, importado_em, notas FROM historico_openrefine ORDER BY importado_em DESC"
         ).fetchall()
-        st.dataframe(pd.DataFrame([dict(r) for r in or_rows]), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame([dict(r) for r in or_rows]), width="stretch", hide_index=True)
 
     with tab_div:
         div_rows = conn.execute(
             "SELECT codigo, categoria, titulo, status, decisao_pesquisador, decidido_por, decidido_em FROM divergencia_metodologica ORDER BY codigo"
         ).fetchall()
-        st.dataframe(pd.DataFrame([dict(r) for r in div_rows]), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame([dict(r) for r in div_rows]), width="stretch", hide_index=True)
 
     with tab_llm:
         llm_rows = conn.execute(
             "SELECT substr(cache_hash, 1, 16) || '…' AS hash, tarefa, prompt_versao, modelo, temperatura, valido_schema, duracao_ms, created_at FROM cache_semantico_llm ORDER BY created_at DESC LIMIT 200"
         ).fetchall()
-        st.dataframe(pd.DataFrame([dict(r) for r in llm_rows]), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame([dict(r) for r in llm_rows]), width="stretch", hide_index=True)
 
 
 # ---------------------------------------------------------------------------

@@ -229,7 +229,7 @@ def render_quality_dashboard(conn: sqlite3.Connection) -> None:
                     "vies_institucional",
                 ]
             ],
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
 
@@ -259,7 +259,7 @@ def render_quality_dashboard(conn: sqlite3.Connection) -> None:
                     title="Completude de Metadados por Periódico (%)",
                 )
                 fig_cov.update_layout(xaxis_title="Periódico", yaxis_title="Cobertura (%)", height=380)
-                st.plotly_chart(fig_cov, use_container_width=True)
+                st.plotly_chart(fig_cov, width="stretch")
 
         with col_g2:
             year_rows = conn.execute(
@@ -281,7 +281,7 @@ def render_quality_dashboard(conn: sqlite3.Connection) -> None:
                     title="Evolução Anual de Artigos Coletados (2015–2025 preservado)",
                 )
                 fig_yr.update_layout(xaxis_title="Ano", yaxis_title="Artigos distintos", height=380)
-                st.plotly_chart(fig_yr, use_container_width=True)
+                st.plotly_chart(fig_yr, width="stretch")
 
     # Tabela de achados de validação
     st.subheader("Achados de Validação Determinística (`achado_validacao`)")
@@ -321,7 +321,7 @@ def render_quality_dashboard(conn: sqlite3.Connection) -> None:
         """,
         params,
     ).fetchall()
-    st.dataframe(pd.DataFrame([dict(r) for r in achados]), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame([dict(r) for r in achados]), width="stretch", hide_index=True)
 
 
 # ---------------------------------------------------------------------------
@@ -396,7 +396,7 @@ def render_corpus_import(conn: sqlite3.Connection, db_path: Path) -> None:
             """
         ).fetchall()
         st.write(f"Total de arquivos inventariados na Camada Bronze: **{len(inv_rows)}**")
-        st.dataframe(pd.DataFrame([dict(r) for r in inv_rows]), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame([dict(r) for r in inv_rows]), width="stretch", hide_index=True)
 
     with tab_runs:
         run_rows = conn.execute(
@@ -407,7 +407,7 @@ def render_corpus_import(conn: sqlite3.Connection, db_path: Path) -> None:
             LIMIT 100
             """
         ).fetchall()
-        st.dataframe(pd.DataFrame([dict(r) for r in run_rows]), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame([dict(r) for r in run_rows]), width="stretch", hide_index=True)
 
     with tab_div:
         div_rows = conn.execute(
@@ -418,7 +418,7 @@ def render_corpus_import(conn: sqlite3.Connection, db_path: Path) -> None:
             """
         ).fetchall()
         df_div = pd.DataFrame([dict(r) for r in div_rows])
-        st.dataframe(df_div, use_container_width=True, hide_index=True)
+        st.dataframe(df_div, width="stretch", hide_index=True)
 
         if div_rows:
             st.subheader("Registrar / Atualizar Decisão do Pesquisador")
@@ -503,7 +503,7 @@ def render_record_explorer(conn: sqlite3.Connection) -> None:
 
     st.write(f"Exibindo **{len(rows)}** registros (máximo 200 por consulta).")
     df = pd.DataFrame([dict(r) for r in rows])
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.dataframe(df, width="stretch", hide_index=True)
 
     if rows:
         art_ids = [r["art_id"] for r in rows]
@@ -574,7 +574,7 @@ def render_record_explorer(conn: sqlite3.Connection) -> None:
                 """,
                 (sel_art,),
             ).fetchall()
-            st.dataframe(pd.DataFrame([dict(r) for r in aut_rows]), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame([dict(r) for r in aut_rows]), width="stretch", hide_index=True)
         with c_kw:
             st.markdown("**Palavras-chave**")
             kw_rows = conn.execute(
@@ -585,7 +585,7 @@ def render_record_explorer(conn: sqlite3.Connection) -> None:
                 """,
                 (sel_art,),
             ).fetchall()
-            st.dataframe(pd.DataFrame([dict(r) for r in kw_rows]), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame([dict(r) for r in kw_rows]), width="stretch", hide_index=True)
 
         if reg_orig:
             with st.expander("Payload JSON Bruto (Camada Bronze Imutável)"):
@@ -673,7 +673,7 @@ def render_author_disambiguation(conn: sqlite3.Connection) -> None:
                 for r in cands
             ]
         )
-        st.dataframe(df_c, use_container_width=True, hide_index=True)
+        st.dataframe(df_c, width="stretch", hide_index=True)
 
         sel_cand = st.selectbox("Selecionar candidato para adjudicação", [r["cand_id"] for r in cands])
         crow = next(r for r in cands if r["cand_id"] == sel_cand)
@@ -775,7 +775,7 @@ def render_institutional_reconciliation(conn: sqlite3.Connection) -> None:
                         for r in cands
                     ]
                 ),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
             sel = st.selectbox("Candidato institucional", [r["cand_id"] for r in cands], key="sel_ins_cand")
@@ -820,7 +820,7 @@ def render_institutional_reconciliation(conn: sqlite3.Connection) -> None:
             """
         ).fetchall()
         st.write(f"Vínculos discentes sinalizados (`eh_vinculo_discente = 1`): **{len(disc_rows)}**")
-        st.dataframe(pd.DataFrame([dict(r) for r in disc_rows]), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame([dict(r) for r in disc_rows]), width="stretch", hide_index=True)
 
     with tab_or:
         st.subheader("Exportação e Importação Bidirecional com OpenRefine")
@@ -901,7 +901,7 @@ def render_thematic_curation(conn: sqlite3.Connection) -> None:
             ORDER BY c.rotulo
             """
         ).fetchall()
-        st.dataframe(pd.DataFrame([dict(r) for r in cats]), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame([dict(r) for r in cats]), width="stretch", hide_index=True)
 
         with st.form("form_new_cat"):
             st.subheader("Cadastrar Nova Categoria Temática")
@@ -933,7 +933,7 @@ def render_thematic_curation(conn: sqlite3.Connection) -> None:
             """,
             (f"%{q_term.strip()}%",),
         ).fetchall()
-        st.dataframe(pd.DataFrame([dict(r) for r in terms]), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame([dict(r) for r in terms]), width="stretch", hide_index=True)
 
         cats_all = conn.execute("SELECT cat_id, rotulo FROM categoria_tematica WHERE ativa = 1 ORDER BY rotulo").fetchall()
         if terms and cats_all:
@@ -984,7 +984,7 @@ def render_thematic_curation(conn: sqlite3.Connection) -> None:
                         for r in eq_rows
                     ]
                 ),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
             sel_eq = st.selectbox("Candidato de equivalência", [r["cand_id"] for r in eq_rows])
@@ -1017,4 +1017,4 @@ def render_thematic_curation(conn: sqlite3.Connection) -> None:
             """
         ).fetchall()
         st.write(f"Termos compostos preservados sem cisão automática (`flag_termo_composto = 1`): **{len(comp_rows)}** (amostra até 300)")
-        st.dataframe(pd.DataFrame([dict(r) for r in comp_rows]), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame([dict(r) for r in comp_rows]), width="stretch", hide_index=True)
