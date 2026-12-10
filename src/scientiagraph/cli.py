@@ -53,6 +53,10 @@ from scientiagraph.silver.openrefine_bridge import (
 )
 from scientiagraph.silver.parser import parse_principal_workbook
 from scientiagraph.silver.validators import run_deterministic_validation
+from scientiagraph.ui.visualizations import (
+    export_matplotlib_4_networks_panel,
+    export_matplotlib_jaccard_heatmap,
+)
 
 
 def run_sprint1_pipeline(
@@ -180,69 +184,6 @@ def run_sprint2_pipeline(
             json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         finish_run(conn, run_id, status="completed", summary=summary)
-        return summary
-    except Exception as exc:
-        finish_run(conn, run_id, status="failed", notes=str(exc))
-        raise
-    finally:
-        conn.close()
-
-
-def run_sprint5_analytics_pipeline(
-    db_path: Path,
-    report_dir: Path,
-    esquema_id: str = "bienal_2016_2025",
-    n_permutations: int = 200,
-    seed: int = 42,
-    fractional_coauthorship: bool = False,
-    include_student_ties: bool = True,
-    config_dir: Optional[Path] = None,
-) -> dict:
-    """Executa análises complementares, sensibilidade, modelo nulo por permutação e quadro abdutivo (Sprint 5)."""
-    config = load_config(config_dir)
-    conn = connect_db(db_path)
-    init_db(conn, config)
-    run_id = start_run(conn, stage="gold_build", config_hash=config.config_hash, notes=f"analytics_s5:{esquema_id}")
-
-    try:
-        scheme = load_periodization_scheme(conn, esquema_id)
-        trajectories = compute_author_trajectories(conn, scheme)
-        endogeneity = compute_editorial_endogeneity(conn, include_student_ties=include_student_ties)
-        temporal = compute_temporal_evolution(conn)
-        coauthorship = build_coauthorship_and_circulation_correlation(
-            conn, scheme, fractional_weight=fractional_coauthorship
-        )
-        institutional = build_institutional_collaboration_network(
-            conn, scheme, include_student_ties=include_student_ties
-        )
-        thematic_comms = build_thematic_affinity_and_journal_communities(conn, scheme)
-        sensitivity = run_sensitivity_analysis(conn, scheme)
-        null_model = run_permutation_null_model(
-            conn, scheme, n_permutations=n_permutations, seed=seed
-        )
-        seeded_hips = seed_bloco1_candidate_hypotheses(conn)
-
-        report_dir.mkdir(parents=True, exist_ok=True)
-        abductive_md = export_abductive_markdown(conn, report_dir / "quadro_abdutivo.md")
-
-        summary = {
-            "run_id": run_id,
-            "esquema_id": esquema_id,
-            "trajetorias_e_indicadores": trajectories,
-            "endogenia_editorial": endogeneity,
-            "evolucao_temporal": temporal,
-            "rede_coautoria": coauthorship,
-            "rede_institucional": institutional,
-            "afinidade_tematica_e_comunidades": thematic_comms,
-            "analise_sensibilidade": sensitivity,
-            "modelo_nulo_permutacao": null_model,
-            "hipoteses_abdutivas_registradas": seeded_hips,
-            "quadro_abdutivo_md": str(abductive_md.resolve()),
-        }
-        (report_dir / f"sprint5_analytics_{esquema_id}.json").write_text(
-            json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-        finish_run(conn, run_id, status="completed", summary={"run_id": run_id, "esquema_id": esquema_id})
         return summary
     except Exception as exc:
         finish_run(conn, run_id, status="failed", notes=str(exc))
@@ -480,6 +421,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     p_s5.add_argument("--exclude-student-ties", action="store_true")
     p_s5.add_argument("--config-dir", default=None)
 
+    p_fig = sub.add_parser("export-figures", help="Sprint 6: exporta figuras científicas 300 DPI (4 redes comparáveis e matriz Jaccard 17×17)")
+    p_fig.add_argument("--db", default="data/scientiagraph.db")
+    p_fig.add_argument("--gold-dir", default="data/gold")
+    p_fig.add_argument("--scheme", default="bienal_2016_2025")
+    p_fig.add_argument("--min-weight", type=int, default=5)
+    p_fig.add_argument("--dpi", type=int, default=300)
+
     args = parser.parse_args(argv)
     if args.command == "ingest-validate":
         res = run_sprint1_pipeline(
@@ -599,6 +547,39 @@ def main(argv: Optional[list[str]] = None) -> int:
             )
         )
         return 0
+
+    if args.command == "export-figures":
+        conn = connect_db(Path(args.db))
+        try:
+            fig_dir = Path(args.gold_dir) / args.scheme / "figuras"
+            p_nets = export_matplotlib_4_networks_panel(
+                conn,
+                args.scheme,
+                fig_dir / "redes_movimentacao_4_paineis.png",
+                min_edge_weight=args.min_weight,
+                dpi=args.dpi,
+            )
+            p_jac = export_matplotlib_jaccard_heatmap(
+                conn,
+                args.scheme,
+                fig_dir / "matriz_jaccard_17x17.png",
+                dpi=args.dpi,
+            )
+            print(
+                json.dumps(
+                    {
+                        "esquema_id": args.scheme,
+                        "redes_4_paineis_png": str(p_nets.resolve()),
+                        "matriz_jaccard_png": str(p_jac.resolve()),
+                        "dpi": args.dpi,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+            return 0
+        finally:
+            conn.close()
 
     return 1
 
