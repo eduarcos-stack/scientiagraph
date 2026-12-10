@@ -1,0 +1,389 @@
+# Registro oficial dos 20 periódicos do funil BRAPCI (Bloco I, 22-23/10/2026)
+# 17 compõem o corpus analítico principal; 3 foram excluídos no funil (mantidos para rastreabilidade).
+# in_strict_6_subset=true marca os 6 títulos do critério estrito do enunciado (análise de sensibilidade).
+
+journals:
+  - per_id: PER-01
+    sigla: ii
+    prefixo_id: II
+    titulo: "Informação & Informação"
+    issn_eletronico: "1981-8920"
+    issn_impresso: null
+    instituicao_editora: "Universidade Estadual de Londrina"
+    qualis_2017_2020: "A2"
+    qualis_2021_2024: "A2"
+    url_portal: "https://ojs.uel.br/revistas/uel/index.php/informacao"
+    endpoint_oai: "https://ojs.uel.br/revistas/uel/index.php/informacao/oai"
+    in_corpus_17: true
+    in_strict_6_subset: true
+    c5_tolerancia_flag: false
+    aliases:
+      - "informacao & informacao"
+      - "informação & informação"
+      - "i&i"
+      - "ii"
+
+  - per_id: PER-02
+    sigla: eb
+    prefixo_id: EB
+    titulo: "Encontros Bibli"
+    issn_eletronico: "1518-2924"
+    issn_impresso: null
+    instituicao_editora: "Universidade Federal de Santa Catarina"
+    qualis_2017_2020: "A2"
+    qualis_2021_2024: "A1"
+    url_portal: "https://periodicos.ufsc.br/index.php/eb"
+    endpoint_oai: "https://periodicos.ufsc.br/index.php/eb/oai"
+    in_corpus_17: true
+    in_strict_6_subset: true
+    c5_tolerancia_flag: false
+    aliases:
+      - "encontros bibli"
+      - "eb"
+
+  - per_id: PER-03
+    sigla: pci
+    prefixo_id: PCI
+    titulo: "Perspectivas em Ciência da Informação"
+    issn_eletronico: "1981-5344"
+    issn_impresso: "1413-9936"
+    instituicao_editora: "Universidade Federal de Minas Gerais"
+    qualis_2017_2020: "A2"
+    qualis_2021_2024: "A1"
+    url_portal: "https://periodicos.ufmg.br/index.php/pci"
+    endpoint_oai: "https://periodicos.ufmg.br/index.php/pci/oai"
+    in_corpus_17: true
+    in_strict_6_subset: true
+    c5_tolerancia_flag: false
+    aliases:
+      - "perspectivas em ciencia da informacao"
+      - "perspectivas em ciência da informação"
+      - "perspectivas em ci"
+      - "pci"
+
+  - per_id: PER-04
+    sigla: emq
+    prefixo_id: EMQ
+    titulo: "Em Questão"
+    issn_eletronico: "1808-5245"
+    issn_impresso: "1807-8893"
+    instituicao_editora: "Universidade Federal do Rio Grande do Sul"
+    qualis_2017_2020: "A2"
+    qualis_2021_2024: "A1"
+    url_portal: "https://seer.ufrgs.br/index.php/EmQuestao"
+    endpoint_oai: "https://seer.ufrgs.br/index.php/EmQuestao/oai"
+    in_corpus_17: true
+    in_strict_6_subset: true
+    c5_tolerancia_flag: false
+    nota_cobertura: "Coleta parcial verificável via Dialnet (2015-2022) e SciELO (2023-2025); OAI/OJS UFRGS indisponível no momento da coleta."
+    aliases:
+      - "em questao"
+      - "em questão"
+      - "emq"
+
+  - per_id: PER-05
+    sigla: transinfo
+    prefixo_id: TINF
+    titulo: "Transinformação"
+    issn_eletronico: "2318-0889"
+    issn_impresso: "0103-3786"
+    instituicao_editora: "Pontifícia Universidade Católica de Campinas"
+    qualis_2017_2020: "A1"
+    qualis_2021_2024: "A1"
+    url_portal: "https://periodicos.puc-campinas.edu.br/transinfo"
+    endpoint_oai: "https://periodicos.puc-campinas.edu.br/transinfo/oai"
+    in_corpus_17: true
+    in_strict_6_subset: true
+    c5_tolerancia_flag: false
+    aliases:
+      - "transinformacao"
+      - "transinformação"
+      - "transinfo"
+      - "tinf"
+
+  - per_id: PER-06
+    sigla: ies
+    prefixo_id: IES
+    titulo: "Informação & Sociedade: Estudos"
+    issn_eletronico: "1809-4783"
+    issn_impresso: "0104-0146"
+    instituicao_editora: "Universidade Federal da Paraíba"
+    qualis_2017_2020: "A2"
+    qualis_2021_2024: "A2"
+    url_portal: "https://periodicos.ufpb.br/index.php/ies"
+    endpoint_oai: "https://periodicos.ufpb.br/index.php/ies/oai"
+    in_corpus_17: true
+    in_strict_6_subset: true
+    c5_tolerancia_flag: true
+    nota_cobertura: "Queda acentuada de volume editorial a partir de 2021 (7-19 artigos/ano); 9 artigos confirmados em 2022 na coleta OAI."
+    aliases:
+      - "informacao & sociedade"
+      - "informação & sociedade"
+      - "informacao & sociedade: estudos"
+      - "informação & sociedade: estudos"
+      - "informacao_e_sociedade"
+      - "i&s"
+      - "ies"
+
+  - per_id: PER-07
+    sigla: rdbci
+    prefixo_id: RDBCI
+    titulo: "RDBCI: Revista Digital de Biblioteconomia e Ciência da Informação"
+    issn_eletronico: "1678-765X"
+    issn_impresso: null
+    instituicao_editora: "Universidade Estadual de Campinas"
+    qualis_2017_2020: "A3"
+    qualis_2021_2024: "A1"
+    url_portal: "https://periodicos.sbu.unicamp.br/ojs/index.php/rdbci"
+    endpoint_oai: "https://periodicos.sbu.unicamp.br/ojs/index.php/rdbci/oai"
+    in_corpus_17: true
+    in_strict_6_subset: false
+    c5_tolerancia_flag: false
+    aliases:
+      - "rdbci"
+      - "revista digital de biblioteconomia e ciencia da informacao"
+
+  - per_id: PER-08
+    sigla: ciinf
+    prefixo_id: CIINF
+    titulo: "Ciência da Informação"
+    issn_eletronico: "1518-8353"
+    issn_impresso: "0100-1965"
+    instituicao_editora: "Instituto Brasileiro de Informação em Ciência e Tecnologia"
+    qualis_2017_2020: "A4"
+    qualis_2021_2024: "A2"
+    url_portal: "https://revista.ibict.br/ciinf"
+    endpoint_oai: "https://revista.ibict.br/ciinf/oai"
+    in_corpus_17: true
+    in_strict_6_subset: false
+    c5_tolerancia_flag: false
+    nota_cobertura: "Atenção DIV-M3: existem versões distintas (ChatGPT 360 vs Claude 299 vs Auditoria parcial 310) devido a traduções."
+    aliases:
+      - "ciencia da informacao"
+      - "ciência da informação"
+      - "ciinf"
+
+  - per_id: PER-09
+    sigla: atoz
+    prefixo_id: ATOZ
+    titulo: "AtoZ: Novas Práticas em Informação e Conhecimento"
+    issn_eletronico: "2237-826X"
+    issn_impresso: null
+    instituicao_editora: "Universidade Federal do Paraná"
+    qualis_2017_2020: "A4"
+    qualis_2021_2024: "A2"
+    url_portal: "https://revistas.ufpr.br/atoz"
+    endpoint_oai: "https://revistas.ufpr.br/atoz/oai"
+    in_corpus_17: true
+    in_strict_6_subset: false
+    c5_tolerancia_flag: false
+    nota_cobertura: "Sobreposição intencional com o PBL 1; alinhar autoridade de autores."
+    aliases:
+      - "atoz"
+      - "atoz: novas praticas em informacao e conhecimento"
+
+  - per_id: PER-10
+    sigla: bjis
+    prefixo_id: BJIS
+    titulo: "Brazilian Journal of Information Science: Research Trends"
+    issn_eletronico: "1981-1640"
+    issn_impresso: null
+    instituicao_editora: "Universidade Estadual Paulista"
+    qualis_2017_2020: "A4"
+    qualis_2021_2024: "A1"
+    url_portal: "https://revistas.marilia.unesp.br/index.php/bjis"
+    endpoint_oai: "https://revistas.marilia.unesp.br/index.php/bjis/oai"
+    in_corpus_17: true
+    in_strict_6_subset: false
+    c5_tolerancia_flag: false
+    aliases:
+      - "bjis"
+      - "brajis"
+      - "brazilian journal of information science"
+
+  - per_id: PER-11
+    sigla: liinc
+    prefixo_id: LIINC
+    titulo: "Liinc em Revista"
+    issn_eletronico: "1808-3536"
+    issn_impresso: null
+    instituicao_editora: "Instituto Brasileiro de Informação em Ciência e Tecnologia"
+    qualis_2017_2020: "A3"
+    qualis_2021_2024: "A1"
+    url_portal: "https://revista.ibict.br/liinc"
+    endpoint_oai: "https://revista.ibict.br/liinc/oai"
+    in_corpus_17: true
+    in_strict_6_subset: false
+    c5_tolerancia_flag: false
+    aliases:
+      - "liinc"
+      - "liinc em revista"
+
+  - per_id: PER-12
+    sigla: logeion
+    prefixo_id: LOG
+    titulo: "Logeion: Filosofia da Informação"
+    issn_eletronico: "2358-7806"
+    issn_impresso: null
+    instituicao_editora: "Instituto Brasileiro de Informação em Ciência e Tecnologia"
+    qualis_2017_2020: "A4"
+    qualis_2021_2024: "A2"
+    url_portal: "https://revista.ibict.br/fiinf"
+    endpoint_oai: "https://revista.ibict.br/fiinf/oai"
+    in_corpus_17: true
+    in_strict_6_subset: false
+    c5_tolerancia_flag: false
+    aliases:
+      - "logeion"
+      - "logeion: filosofia da informacao"
+      - "log"
+      - "fiinf"
+
+  - per_id: PER-13
+    sigla: mi
+    prefixo_id: MI
+    titulo: "Museologia & Interdisciplinaridade"
+    issn_eletronico: "2238-5436"
+    issn_impresso: null
+    instituicao_editora: "Universidade de Brasília"
+    qualis_2017_2020: "B3"
+    qualis_2021_2024: "A2"
+    url_portal: "https://periodicos.unb.br/index.php/museologia"
+    endpoint_oai: "https://periodicos.unb.br/index.php/museologia/oai"
+    in_corpus_17: true
+    in_strict_6_subset: false
+    c5_tolerancia_flag: true
+    nota_cobertura: "Bloco I indicou ausência de 2016, mas coleta real recuperou 35 artigos datados de 2016 (DIV-M5); 297/807 autorias sem afiliação."
+    aliases:
+      - "museologia & interdisciplinaridade"
+      - "museologia e interdisciplinaridade"
+      - "mi"
+
+  - per_id: PER-14
+    sigla: p2p
+    prefixo_id: P2P
+    titulo: "P2P & Inovação"
+    issn_eletronico: "2358-7814"
+    issn_impresso: null
+    instituicao_editora: "Instituto Brasileiro de Informação em Ciência e Tecnologia"
+    qualis_2017_2020: "A4"
+    qualis_2021_2024: "A2"
+    url_portal: "https://revista.ibict.br/p2p"
+    endpoint_oai: "https://revista.ibict.br/p2p/oai"
+    in_corpus_17: true
+    in_strict_6_subset: false
+    c5_tolerancia_flag: false
+    aliases:
+      - "p2p"
+      - "p2p & inovacao"
+      - "p2p & inovação"
+      - "p2p e inovacao"
+
+  - per_id: PER-15
+    sigla: racb
+    prefixo_id: RACB
+    titulo: "Revista ACB: Biblioteconomia em Santa Catarina"
+    issn_eletronico: "1414-0594"
+    issn_impresso: null
+    instituicao_editora: "Associação Catarinense de Bibliotecários"
+    qualis_2017_2020: "A4"
+    qualis_2021_2024: "A2"
+    url_portal: "https://revista.acbsc.org.br/racb"
+    endpoint_oai: "https://revista.acbsc.org.br/racb/oai"
+    in_corpus_17: true
+    in_strict_6_subset: false
+    c5_tolerancia_flag: false
+    nota_cobertura: "0 DOIs atribuídos na base coletada."
+    aliases:
+      - "racb"
+      - "revista acb"
+      - "revista acb: biblioteconomia em santa catarina"
+
+  - per_id: PER-16
+    sigla: rbbd
+    prefixo_id: RBBD
+    titulo: "Revista Brasileira de Biblioteconomia e Documentação"
+    issn_eletronico: "1980-6949"
+    issn_impresso: "0100-0691"
+    instituicao_editora: "Federação Brasileira de Associações de Bibliotecários, Cientistas da Informação e Instituições"
+    qualis_2017_2020: "A3"
+    qualis_2021_2024: "A2"
+    url_portal: "https://rbbd.febab.org.br/rbbd"
+    endpoint_oai: "https://rbbd.febab.org.br/rbbd/oai"
+    in_corpus_17: true
+    in_strict_6_subset: false
+    c5_tolerancia_flag: false
+    nota_cobertura: "DOIs apenas a partir de 2023 (95/510); validar inclusão de seções temáticas/eventos (ERMIL, SNBU, CBBD)."
+    aliases:
+      - "rbbd"
+      - "revista brasileira de biblioteconomia e documentacao"
+
+  - per_id: PER-17
+    sigla: rici
+    prefixo_id: RICI
+    titulo: "Revista Ibero-Americana de Ciência da Informação"
+    issn_eletronico: "1983-5213"
+    issn_impresso: null
+    instituicao_editora: "Universidade de Brasília"
+    qualis_2017_2020: "B3"
+    qualis_2021_2024: "A2"
+    url_portal: "https://periodicos.unb.br/index.php/RICI"
+    endpoint_oai: "https://periodicos.unb.br/index.php/RICI/oai"
+    in_corpus_17: true
+    in_strict_6_subset: false
+    c5_tolerancia_flag: false
+    aliases:
+      - "rici"
+      - "revista ibero-americana de ciencia da informacao"
+
+  # Excluídos no funil do Bloco I (registrados para rastreabilidade do universo de 20 títulos)
+  - per_id: PER-18
+    sigla: acervo
+    prefixo_id: ACERVO
+    titulo: "Acervo (Arquivo Nacional)"
+    issn_eletronico: "2237-8723"
+    issn_impresso: null
+    instituicao_editora: "Arquivo Nacional"
+    qualis_2017_2020: "A1"
+    qualis_2021_2024: "A1"
+    url_portal: null
+    endpoint_oai: null
+    in_corpus_17: false
+    in_strict_6_subset: false
+    c5_tolerancia_flag: false
+    nota_cobertura: "Excluído no funil C4 (área-mãe História na Sucupira)."
+    aliases: ["acervo"]
+
+  - per_id: PER-19
+    sigla: reciis
+    prefixo_id: RECIIS
+    titulo: "RECIIS"
+    issn_eletronico: "1981-6278"
+    issn_impresso: null
+    instituicao_editora: "Fundação Oswaldo Cruz"
+    qualis_2017_2020: null
+    qualis_2021_2024: null
+    url_portal: null
+    endpoint_oai: null
+    in_corpus_17: false
+    in_strict_6_subset: false
+    c5_tolerancia_flag: false
+    nota_cobertura: "Excluído no funil C4 (área-mãe Medicina na Sucupira)."
+    aliases: ["reciis"]
+
+  - per_id: PER-20
+    sigla: eptic
+    prefixo_id: EPTIC
+    titulo: "EPTIC"
+    issn_eletronico: null
+    issn_impresso: null
+    instituicao_editora: null
+    qualis_2017_2020: null
+    qualis_2021_2024: null
+    url_portal: null
+    endpoint_oai: null
+    in_corpus_17: false
+    in_strict_6_subset: false
+    c5_tolerancia_flag: false
+    nota_cobertura: "Excluído no funil C3 (não localizada na Sucupira)."
+    aliases: ["eptic"]

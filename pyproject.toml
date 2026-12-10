@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scientiagraph"
+version = "0.1.0"
+description = "Plataforma local, modular, auditável e reprodutível de curadoria e análise de redes científicas (PBL 3 — ARSI / PPGCI-UFES)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "openpyxl>=3.1",
+    "pyarrow>=18.0",
+    "pydantic>=2.8",
+    "rapidfuzz>=3.9",
+    "scikit-learn>=1.5",
+    "networkx>=3.3",
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "streamlit>=1.40",
+    "plotly>=5.24",
+    "matplotlib>=3.9",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+]
+
+[project.scripts]
+scientiagraph = "scientiagraph.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = "-v"

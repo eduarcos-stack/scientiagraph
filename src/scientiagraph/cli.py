@@ -1,0 +1,143 @@
+"""Interface de linha de comando (CLI) do ScientiaGraph — Sprint 1 (Ingestão Bronze e Validação Silver)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Optional
+
+from scientiagraph.bronze.compatibility import inspect_compatibility
+from scientiagraph.bronze.ingestor import ingest_bronze
+from scientiagraph.bronze.scanner import scan_folder
+from scientiagraph.config import load_config
+from scientiagraph.contracts import ScanRequest
+from scientiagraph.db.connection import connect_db, finish_run, init_db, start_run
+from scientiagraph.silver.deduplicator import detect_bibliographic_duplicates
+from scientiagraph.silver.loader import load_to_silver
+from scientiagraph.silver.parser import parse_principal_workbook
+from scientiagraph.silver.validators import run_deterministic_validation
+
+
+def run_sprint1_pipeline(
+    source_folders: list[Path],
+    db_path: Path,
+    report_dir: Path,
+    config_dir: Optional[Path] = None,
+    inspect_zips: bool = True,
+) -> dict:
+    """Executa ponta a ponta o pipeline determinístico do Sprint 1 de modo idempotente."""
+    config = load_config(config_dir)
+    conn = connect_db(db_path)
+    init_db(conn, config)
+
+    folders_str = " ; ".join(str(p.resolve()) for p in source_folders)
+    run_id = start_run(conn, stage="full_sprint1", config_hash=config.config_hash, source_folder=folders_str)
+
+    try:
+        all_scan_summaries = []
+        all_compat_reports = []
+        all_bronze_summaries = []
+        all_datasets = []
+
+        for folder in source_folders:
+            scan_res = scan_folder(ScanRequest(source_folder=folder, inspect_zips=inspect_zips), config.journals)
+            compat_rep = inspect_compatibility(scan_res, config)
+            bronze_sum = ingest_bronze(conn, run_id, scan_res, compat_rep, ingest_raw_rows=True)
+
+            all_scan_summaries.append(scan_res.model_dump())
+            all_compat_reports.append(compat_rep.model_dump())
+            all_bronze_summaries.append(bronze_sum.model_dump())
+
+            principal_files = [
+                df
+                for df in scan_res.files
+                if df.papel_detectado == "planilha_principal"
+                and df.extensao == ".xlsx"
+                and not df.eh_duplicata_conteudo
+            ]
+            for df in principal_files:
+                all_datasets.append(parse_principal_workbook(df, config))
+
+        silver_sum = load_to_silver(conn, run_id, all_datasets, config)
+        val_rep = run_deterministic_validation(conn, run_id, config)
+        dedup_rep = detect_bibliographic_duplicates(conn, run_id, config)
+
+        result = {
+            "run_id": run_id,
+            "db_path": str(db_path.resolve()),
+            "source_folders": [str(p.resolve()) for p in source_folders],
+            "bronze": all_bronze_summaries,
+            "compatibility": [
+                {
+                    "source_folder": c["source_folder"],
+                    "total_files_inspected": c["total_files_inspected"],
+                    "compatible_files": c["compatible_files"],
+                    "incompatible_files": c["incompatible_files"],
+                    "journal_coverage_detected": c["journal_coverage_detected"],
+                    "missing_corpus_17_journals": c["missing_corpus_17_journals"],
+                    "warnings": c["warnings"],
+                }
+                for c in all_compat_reports
+            ],
+            "silver": silver_sum.model_dump(),
+            "validation": {
+                "total_findings": val_rep.total_findings,
+                "by_severity": val_rep.by_severity,
+                "by_rule": val_rep.by_rule,
+                "journals_count": len(val_rep.journal_metrics),
+            },
+            "deduplication": dedup_rep.model_dump(),
+        }
+
+        report_dir.mkdir(parents=True, exist_ok=True)
+        (report_dir / "compatibilidade_relatorio.json").write_text(
+            json.dumps(all_compat_reports, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        (report_dir / "validacao_relatorio.json").write_text(
+            json.dumps(val_rep.model_dump(), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        (report_dir / "sprint1_resumo.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+        finish_run(conn, run_id, status="completed", summary=result)
+        return result
+    except Exception as exc:
+        finish_run(conn, run_id, status="failed", notes=str(exc))
+        raise
+    finally:
+        conn.close()
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="scientiagraph",
+        description="ScientiaGraph — Sprint 1: Ingestão Bronze e Validação Determinística Silver",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_run = sub.add_parser("ingest-validate", help="Executa varredura, compatibilidade, carga Bronze/Silver, validação e deduplicação")
+    p_run.add_argument("--source", action="append", required=True, help="Pasta de entrada (pode ser repetida para múltiplas pastas)")
+    p_run.add_argument("--db", default="data/scientiagraph.db", help="Caminho do banco SQLite")
+    p_run.add_argument("--reports", default="data/reports", help="Diretório para relatórios JSON")
+    p_run.add_argument("--config-dir", default=None, help="Diretório alternativo de arquivos YAML")
+    p_run.add_argument("--no-zips", action="store_true", help="Não inspecionar conteúdo interno de pacotes ZIP")
+
+    args = parser.parse_args(argv)
+    if args.command == "ingest-validate":
+        res = run_sprint1_pipeline(
+            source_folders=[Path(s) for s in args.source],
+            db_path=Path(args.db),
+            report_dir=Path(args.reports),
+            config_dir=Path(args.config_dir) if args.config_dir else None,
+            inspect_zips=not args.no_zips,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

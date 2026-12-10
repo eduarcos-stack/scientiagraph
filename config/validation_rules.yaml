@@ -1,0 +1,121 @@
+# Regras determinísticas de validação (Sprint 1)
+# Princípio 8: ausência de informação é registrada como ausência, nunca inferida nem tratada como evidência negativa.
+
+corpus_year_range:
+  min_year: 2015
+  max_year: 2025
+
+# Valores textuais usados em algumas planilhas para sinalizar ausência explícita (não são dados preenchidos)
+absence_sentinels:
+  - ""
+  - "ausente"
+  - "ausente na fonte"
+  - "ausente nas fontes"
+  - "ausente nas fontes estruturadas"
+  - "ausente nas fontes consultadas"
+  - "nao informado"
+  - "não informado"
+  - "sem informacao"
+  - "sem informação"
+  - "n/a"
+  - "na"
+  - "none"
+  - "null"
+  - "-"
+  - "—"
+
+# Classificação determinística de seções editoriais (palavras-chave em minúsculas sem acento)
+# Seções inelegíveis disparam alerta/erro de elegibilidade; seções fronteiriças disparam revisão humana.
+sections:
+  ineligible_patterns:
+    - "^editorial"
+    - "^expediente"
+    - "^apresentacao"
+    - "^resenha"
+    - "^recensao"
+    - "^entrevista"
+    - "^errata"
+    - "^retratacao"
+    - "^homenagem"
+    - "^parecer"
+    - "^peer review"
+    - "^podcast"
+    - "^noticia"
+    - "^resumos? de (tese|dissertacao)"
+    - "^teses e dissertacoes"
+    - "^normas"
+    - "^prefacio"
+    - "^posfacio"
+    - "^agradecimento"
+    - "^revista completa"
+    - "^opiniao"
+    - "^artigos? de opiniao"
+    - "^traducao"
+    - "^traducoes"
+
+  review_required_patterns:
+    - "relato de experiencia"
+    - "experiencias relacionadas"
+    - "comunicacao oral"
+    - "short paper"
+    - "melhores trabalhos"
+    - "trabalhos selecionados"
+    - "encontro brasileiro"
+    - "forum internacional"
+    - "evento"
+    - "anais"
+    - "estudos? de caso"
+    - "artigos? de dados"
+    - "dados de pesquisa"
+
+  dossier_patterns:
+    - "dossie"
+    - "secao tematica"
+    - "edicao comemorativa"
+    - "edicao especial"
+    - "parte i"
+    - "parte ii"
+    - "secao [123]:"
+
+# Limiares de cobertura (Bloco I: C6 >= 90% palavras-chave; afiliação < 50% gera marca de viés institucional)
+coverage_thresholds:
+  keywords_pt_warning_pct: 90.0
+  affiliation_bias_warning_pct: 50.0
+  doi_info_pct: 80.0
+  issue_url_warning_pct: 95.0
+
+# Deduplicação bibliográfica determinística (somente sinaliza candidatos; nunca apaga originais)
+deduplication:
+  title_similarity_threshold: 92.0
+  cross_journal_title_threshold: 95.0
+
+# Mapeamento de códigos de idioma para ISO 639-1 (Bloco II)
+language_map:
+  por: pt
+  pt: pt
+  pt-br: pt
+  pt_br: pt
+  portugues: pt
+  portuguese: pt
+  eng: en
+  en: en
+  en-us: en
+  en_us: en
+  en-gb: en
+  ingles: en
+  english: en
+  spa: es
+  es: es
+  es-es: es
+  es_es: es
+  espanhol: es
+  spanish: es
+  fre: fr
+  fra: fr
+  fr: fr
+  fr-fr: fr
+  ita: it
+  it: it
+  ger: de
+  deu: de
+  de: de

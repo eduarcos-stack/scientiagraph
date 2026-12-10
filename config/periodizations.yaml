@@ -1,0 +1,78 @@
+# Perfis de periodização configuráveis (nunca embutidos rigidamente no código).
+# Registra explicitamente a divergência DIV-M1 entre a especificação (§9-10) e o Bloco I/II.
+
+default_scheme: bienal_2016_2025
+
+schemes:
+  bienal_2016_2025:
+    nome: "Recorte Bienal Principal (2016–2025)"
+    descricao: "5 períodos bienais para as 4 redes direcionadas obrigatórias (P1->P2, P2->P3, P3->P4, P4->P5) e matriz Jaccard 17x17 (2016-2025). Registros de 2015 permanecem preservados na base."
+    source_reference: "Especificação ScientiaGraph §9–10 e figuras ilustrativas"
+    jaccard_year_range: [2016, 2025]
+    periods:
+      - code: P1
+        label: "2016–2017"
+        start_year: 2016
+        end_year: 2017
+      - code: P2
+        label: "2018–2019"
+        start_year: 2018
+        end_year: 2019
+      - code: P3
+        label: "2020–2021"
+        start_year: 2020
+        end_year: 2021
+      - code: P4
+        label: "2022–2023"
+        start_year: 2022
+        end_year: 2023
+      - code: P5
+        label: "2024–2025"
+        start_year: 2024
+        end_year: 2025
+
+  qualis_2015_2025:
+    nome: "Quadriênios do Qualis + Bordas (2015–2025)"
+    descricao: "Periodização definida pelo grupo em 23/10/2026 (Bloco I §5.1 e Bloco II), com transição principal Q1->Q2."
+    source_reference: "Bloco I §5.1, Bloco II §Do modelo às redes, Status 23/10/2026"
+    jaccard_year_range: [2015, 2025]
+    periods:
+      - code: P0
+        label: "2015–2016"
+        start_year: 2015
+        end_year: 2016
+      - code: Q1
+        label: "2017–2020"
+        start_year: 2017
+        end_year: 2020
+      - code: Q2
+        label: "2021–2024"
+        start_year: 2021
+        end_year: 2024
+      - code: P3
+        label: "2025"
+        start_year: 2025
+        end_year: 2025
+
+  piloto_2015_2025:
+    nome: "Estratificação do Estudo-Piloto (2015–2025)"
+    descricao: "4 estratos usados no sorteio do piloto da Etapa 5 (22/10/2026)."
+    source_reference: "Bloco III — Etapa 5 §5.1"
+    jaccard_year_range: [2015, 2025]
+    periods:
+      - code: P1
+        label: "2015–2017"
+        start_year: 2015
+        end_year: 2017
+      - code: P2
+        label: "2018–2020"
+        start_year: 2018
+        end_year: 2020
+      - code: P3
+        label: "2021–2023"
+        start_year: 2021
+        end_year: 2023
+      - code: P4
+        label: "2024–2025"
+        start_year: 2024
+        end_year: 2025

@@ -1,0 +1,89 @@
+# Mapeamento configurável de abas e colunas para ingestão multi-esquema (XLSX, CSV, JSON).
+# A correspondência é insensível a maiúsculas/minúsculas, acentos e espaços duplicados.
+
+sheets:
+  artigos:
+    aliases: ["Artigos", "artigos", "articles"]
+    required_fields: ["id_editorial", "titulo", "ano"]
+    columns:
+      id_editorial: ["ID", "art_id", "id_artigo", "id_editorial"]
+      titulo: ["Título", "titulo", "titulo_original", "title"]
+      autores_texto: ["Autores", "autores", "authors"]
+      n_autores: ["Nº de autores", "n_autores", "num_autores", "numero_autores"]
+      kw_pt: ["Palavras-chave (pt)", "Palavras-chave em português", "palavras_chave_pt", "keywords_pt"]
+      kw_outros: ["Palavras-chave (outros idiomas)", "Palavras-chave em outros idiomas", "palavras_chave_outros_idiomas", "keywords_other"]
+      doi: ["DOI", "doi"]
+      data_publicacao: ["Data de publicação", "data_publicacao", "publication_date"]
+      secao: ["Seção", "secao", "secao_original", "section"]
+      edicao: ["Edição", "edicao", "issue"]
+      titulo_edicao: ["Título da edição", "titulo_edicao", "issue_title"]
+      url_edicao: ["URL da edição", "edicao_url", "url_edicao", "issue_url"]
+      ano: ["Ano", "ano", "year"]
+      volume: ["Volume", "volume"]
+      numero: ["Número", "numero", "number"]
+      paginas: ["Páginas", "paginas", "pages"]
+      idioma: ["Idioma", "idioma", "language"]
+      titulo_en: ["Título (inglês)", "Título em inglês", "titulo_en", "title_en"]
+      url_artigo: ["URL do artigo", "url_artigo", "article_url", "url"]
+      id_oai: ["Identificador OAI", "id_oai", "oai_id"]
+      fontes: ["Fontes", "fontes", "sources"]
+      data_coleta: ["Data da coleta", "data_coleta", "collection_date"]
+      fonte_doi: ["Fonte do DOI", "doi_fonte", "fonte_doi", "doi_source"]
+      # Colunas extras conhecidas (ex.: Ciência da Informação - Claude)
+      versoes_traduzidas: ["Versões traduzidas (registros unificados)", "versoes_traduzidas"]
+      dois_versoes_traduzidas: ["DOIs das versões traduzidas", "dois_versoes_traduzidas"]
+      doi_nao_registrado: ["DOI informado pela revista e não registrado", "doi_nao_registrado"]
+
+  autorias:
+    aliases: ["Autorias", "autorias", "ocorrencias", "authorships"]
+    required_fields: ["id_autoria", "id_artigo", "ordem", "nome_publicado"]
+    columns:
+      id_autoria: ["ID da autoria", "oco_id", "id_autoria", "authorship_id"]
+      id_artigo: ["ID do artigo", "art_id", "id_artigo", "article_id"]
+      ordem: ["Ordem", "ordem", "order"]
+      nome_publicado: ["Nome publicado", "nome_publicado", "nome_original", "author_name"]
+      nome_oai: ["Nome no OAI (Sobrenome, Nome)", "Nome no OAI", "nome_oai", "oai_name"]
+      afiliacao_original: ["Afiliação (como na fonte)", "Afiliação original", "afiliacao_original", "afiliacao", "affiliation"]
+      n_afiliacoes: ["Nº de afiliações", "n_afiliacoes", "num_afiliacoes"]
+      fonte_afiliacao: ["Fonte da afiliação", "fonte_afiliacao", "affiliation_source"]
+      orcid: ["ORCID", "orcid"]
+      fonte_orcid: ["Fonte do ORCID", "fonte_orcid", "orcid_source"]
+      data_coleta: ["Data da coleta", "data_coleta"]
+
+  palavras_chave:
+    aliases: ["Palavras-chave", "palavras_chave", "palavras-chave", "keywords"]
+    required_fields: ["id_artigo", "termo_original"]
+    columns:
+      id_artigo: ["ID do artigo", "art_id", "id_artigo"]
+      ordem: ["Ordem", "ordem", "order"]
+      termo_original: ["Termo (como na fonte)", "Termo original", "termo_original", "termo", "keyword"]
+      idioma_declarado: ["Idioma declarado", "idioma_declarado", "idioma", "language"]
+      fonte: ["Fonte", "fonte", "source"]
+      data_coleta: ["Data da coleta", "data_coleta"]
+
+  edicoes:
+    aliases: ["Edições", "edicoes", "edições", "issues"]
+    required_fields: ["edicao"]
+    columns:
+      edicao: ["Edição", "edicao", "issue"]
+      url_edicao: ["URL da edição", "url_edicao", "edicao_url"]
+      n_artigos: ["Artigos no recorte", "Quantidade de artigos científicos selecionados", "n_artigos", "artigos"]
+      titulo_edicao: ["Título da edição", "titulo_edicao"]
+      observacao: ["Observação", "observacao"]
+
+  qualidade:
+    aliases: ["Qualidade", "qualidade", "quality"]
+    required_fields: []
+    columns:
+      indicador: ["Indicador", "indicador"]
+      valor: ["Valor", "valor"]
+      denominador: ["Denominador", "denominador"]
+      cobertura: ["Cobertura", "% do total", "cobertura"]
+      conferencia_python: ["Conferência Python", "conferencia_python"]
+
+  leiame:
+    aliases: ["Leia-me", "leia-me", "leia_me", "readme"]
+    required_fields: []
+    columns:
+      campo: ["Campo", "campo"]
+      descricao: ["Descrição", "descricao"]
