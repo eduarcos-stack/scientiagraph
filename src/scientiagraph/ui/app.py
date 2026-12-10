@@ -31,6 +31,7 @@ from scientiagraph.ui.pages_curation import (
     render_record_explorer,
     render_thematic_curation,
 )
+from scientiagraph.ui.pages_studio import render_batch_studio
 
 PAGES = [
     "1. Dashboard de qualidade",
@@ -43,6 +44,7 @@ PAGES = [
     "8. Visualizações de redes e matrizes",
     "9. Histórico de decisões",
     "10. Exportação de dados e relatórios",
+    "11. Estúdio de curadoria em lote & APIs",
 ]
 
 
@@ -102,6 +104,8 @@ def main() -> None:
             render_decision_history(conn)
         elif selected == PAGES[9]:
             render_exports_and_reports(conn)
+        elif selected == PAGES[10]:
+            render_batch_studio(conn)
     finally:
         conn.close()
 

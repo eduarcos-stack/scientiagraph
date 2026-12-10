@@ -295,6 +295,138 @@ def revert_curation_decision(
             (now, a_id),
         )
 
+    elif tipo == "instituicao_cluster" and "canonical_prev" in prev_state:
+        cp = prev_state["canonical_prev"]
+        conn.execute(
+            """
+            UPDATE instituicao
+            SET nome_canonico = ?, sigla = ?, ror_id = ?, pais = ?, status_curadoria = ?, updated_at = ?
+            WHERE ins_id = ?
+            """,
+            (cp["nome_canonico"], cp["sigla"], cp["ror_id"], cp["pais"], cp["status_curadoria"], now, cp["ins_id"]),
+        )
+        for m in prev_state.get("merged_items", []):
+            conn.execute(
+                "UPDATE instituicao SET status_curadoria = ?, ativo = ?, updated_at = ? WHERE ins_id = ?",
+                (m["status_curadoria"], m["ativo"], now, m["ins_id"]),
+            )
+            if m.get("reassigned_oco_ins_ids"):
+                conn.executemany(
+                    "UPDATE ocorrencia_instituicao SET ins_id = ?, afiliacao_normalizada = ? WHERE oco_ins_id = ?",
+                    [(m["ins_id"], m["nome_canonico"], oid) for oid in m["reassigned_oco_ins_ids"]],
+                )
+
+    elif tipo == "termo_cluster" and "canonical_prev" in prev_state:
+        cp = prev_state["canonical_prev"]
+        conn.execute(
+            "UPDATE termo_autoridade SET termo_normalizado = ?, status_curadoria = ? WHERE termo_aut_id = ?",
+            (cp["termo_normalizado"], cp["status_curadoria"], cp["termo_aut_id"]),
+        )
+        for m in prev_state.get("merged_items", []):
+            conn.execute(
+                "UPDATE termo_autoridade SET status_curadoria = ? WHERE termo_aut_id = ?",
+                (m["status_curadoria"], m["termo_aut_id"]),
+            )
+            if m.get("reassigned_pal_ids"):
+                conn.executemany(
+                    "UPDATE palavra_chave SET termo_aut_id = ?, termo_normalizado = ? WHERE pal_id = ?",
+                    [(m["termo_aut_id"], m["termo_normalizado"], pid) for pid in m["reassigned_pal_ids"]],
+                )
+
+    elif tipo == "palavra_chave_split_lote" and "inserted_pal_ids" in new_state:
+        conn.executemany(
+            "DELETE FROM palavra_chave WHERE pal_id = ? AND extracao_metodo = 'batch_split_composto'",
+            [(pid,) for pid in new_state["inserted_pal_ids"]],
+        )
+        for parent_id in prev_state.get("parent_pal_ids", []):
+            conn.execute("UPDATE palavra_chave SET flag_termo_composto = 1 WHERE pal_id = ?", (parent_id,))
+            conn.execute(
+                "UPDATE achado_validacao SET status_resolucao = 'aberto' WHERE entidade_id = ? AND regra_codigo = 'VAL-012'",
+                (parent_id,),
+            )
+
+    elif tipo == "secao_lote" and "items" in prev_state:
+        for it in prev_state["items"]:
+            conn.execute(
+                "UPDATE artigo SET elegivel_flag = ?, updated_at = ? WHERE art_id = ?",
+                (it["elegivel_flag"], now, it["art_id"]),
+            )
+            conn.execute(
+                "UPDATE registro_editorial_original SET elegibilidade_status = ? WHERE reg_ed_id = ?",
+                (it["elegibilidade_status"], it["reg_ed_id"]),
+            )
+            conn.execute(
+                "UPDATE achado_validacao SET status_resolucao = 'aberto' WHERE entidade_id = ? AND regra_codigo = 'VAL-011'",
+                (it["art_id"],),
+            )
+
+    elif tipo == "autor_tipografia_lote" and "items" in prev_state:
+        for it in prev_state["items"]:
+            conn.execute(
+                "UPDATE autor SET nome_canonico = ?, updated_at = ? WHERE aut_id = ?",
+                (it["nome_canonico"], now, it["aut_id"]),
+            )
+
+    elif tipo == "instituicao_ror" and "ins_id" in prev_state:
+        conn.execute(
+            """
+            UPDATE instituicao
+            SET nome_canonico = ?, sigla = ?, pais = ?, ror_id = ?, status_curadoria = ?, updated_at = ?
+            WHERE ins_id = ?
+            """,
+            (
+                prev_state["nome_canonico"],
+                prev_state["sigla"],
+                prev_state["pais"],
+                prev_state["ror_id"],
+                prev_state["status_curadoria"],
+                now,
+                prev_state["ins_id"],
+            ),
+        )
+
+    elif tipo == "val008_orcid" and "cleared_prev" in prev_state:
+        for cp in prev_state["cleared_prev"]:
+            conn.execute(
+                """
+                UPDATE ocorrencia_autoria
+                SET orcid_normalizado = ?, orcid_valido_iso7064 = ?
+                WHERE oco_id = ?
+                """,
+                (cp["orcid_normalizado"], cp["orcid_valido_iso7064"], cp["oco_id"]),
+            )
+        conn.execute(
+            "UPDATE achado_validacao SET status_resolucao = 'aberto' WHERE entidade_id = ? AND regra_codigo = 'VAL-008'",
+            (prev_state["art_id"],),
+        )
+
+    elif tipo == "artigo_enriquecimento_externo" and "art_id" in prev_state:
+        conn.execute(
+            """
+            UPDATE artigo
+            SET doi_normalizado = ?, doi_fonte = ?, idioma_iso639_1 = ?, updated_at = ?
+            WHERE art_id = ?
+            """,
+            (
+                prev_state["doi_normalizado"],
+                prev_state["doi_fonte"],
+                prev_state["idioma_iso639_1"],
+                now,
+                prev_state["art_id"],
+            ),
+        )
+
+    elif tipo == "artigo" and "elegivel_flag" in prev_state:
+        conn.execute(
+            "UPDATE artigo SET elegivel_flag = ?, updated_at = ? WHERE art_id = ?",
+            (prev_state["elegivel_flag"], now, row["entidade_id"]),
+        )
+        if "elegibilidade_status" in prev_state:
+            conn.execute(
+                "UPDATE registro_editorial_original SET elegibilidade_status = ? WHERE art_id = ?",
+                (prev_state["elegibilidade_status"], row["entidade_id"]),
+            )
+
     if cand_id:
         conn.execute(
             "UPDATE candidato_reconciliacao SET status = 'revertido', updated_at = ? WHERE cand_id = ?",

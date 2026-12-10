@@ -524,6 +524,16 @@ CREATE TABLE IF NOT EXISTS cache_semantico_llm (
     created_at          TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS cache_reconciliacao_externa (
+    cache_hash      TEXT PRIMARY KEY,
+    provedor        TEXT NOT NULL CHECK (provedor IN ('ror', 'orcid', 'crossref', 'openalex', 'wikidata')),
+    consulta_chave  TEXT NOT NULL,
+    url_requisicao  TEXT NOT NULL,
+    status_http     INTEGER NOT NULL DEFAULT 200,
+    resposta_json   TEXT NOT NULL,
+    consultado_em   TEXT NOT NULL
+);
+
 -- -----------------------------------------------------------------------------
 -- GRUPO E — CAMADA GOLD (PRODUTOS ANALÍTICOS DERIVADOS E CONFIGURÁVEIS)
 -- -----------------------------------------------------------------------------
