@@ -64,10 +64,10 @@ def render_batch_studio(conn: sqlite3.Connection) -> None:
     )
 
     # ------------------------------------------------------------------
-    # Aba 1: Clustering de Instituições
+    # Aba 1: Clustering de Instituições (linhas expansíveis com controle variante a variante)
     # ------------------------------------------------------------------
     with tab_ins:
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3, c4 = st.columns([2, 1, 1, 1.5])
         meth_ins = c1.selectbox(
             "Algoritmo de clustering",
             ["fingerprint", "ngram_2", "rapidfuzz"],
@@ -79,112 +79,196 @@ def render_batch_studio(conn: sqlite3.Connection) -> None:
             key="st_ins_meth",
         )
         thr_ins = c2.slider("Limiar RapidFuzz (%)", 80.0, 99.0, 91.0, 1.0, key="st_ins_thr")
-        min_occ_ins = c3.number_input("Ocorrências mínimas por variante", 1, 50, 1, key="st_ins_min")
+        min_occ_ins = c3.number_input("Ocorr. mín.", 1, 50, 1, key="st_ins_min")
+        q_ins = c4.text_input("Filtrar cluster por texto", value="", key="st_ins_q")
 
         clusters_i = cluster_institutions(conn, method=meth_ins, threshold=thr_ins, min_count=int(min_occ_ins))
-        st.write(f"Clusters multi-variante detectados: **{len(clusters_i)}**")
+        if q_ins.strip():
+            ql = q_ins.strip().lower()
+            clusters_i = [
+                c
+                for c in clusters_i
+                if ql in c["sugestao_canonico_label"].lower()
+                or any(ql in m["label"].lower() for m in c["membros"])
+            ]
+
+        st.write(
+            f"Clusters multi-variante detectados: **{len(clusters_i)}** "
+            "— clique em qualquer linha abaixo para expandir as variantes uma a uma, desmarcar falsos positivos e fundir."
+        )
 
         if not clusters_i:
             st.info("Nenhum cluster institucional encontrado com os parâmetros atuais.")
         else:
-            df_ci = pd.DataFrame(
-                [
-                    {
-                        "idx": idx,
-                        "canonico_sugerido": c["sugestao_canonico_label"],
-                        "n_variantes": c["n_variantes"],
-                        "ocorrencias_totais": c["total_ocorrencias"],
-                        "variantes": " | ".join(f"{m['label']} ({m['count']})" for m in c["membros"][:5]),
-                    }
-                    for idx, c in enumerate(clusters_i[:100])
-                ]
-            )
-            st.dataframe(df_ci, width="stretch", hide_index=True)
+            page_size = 15
+            total_pages = max(1, (len(clusters_i) + page_size - 1) // page_size)
+            col_pg, col_rev = st.columns([1, 2])
+            page_num = col_pg.number_input("Página", min_value=1, max_value=total_pages, value=1, key="st_ins_page")
+            resp_global_i = col_rev.text_input("Responsável pelas fusões institucionais", value="pesquisador", key="st_ins_resp_g")
+            start = (int(page_num) - 1) * page_size
+            end = min(len(clusters_i), start + page_size)
+            st.caption(f"Exibindo clusters #{start} a #{end - 1} (página {page_num} de {total_pages})")
 
-            sel_idx = st.selectbox(
-                "Selecionar cluster institucional para revisar e fundir",
-                list(range(min(len(clusters_i), 100))),
-                format_func=lambda i: f"#{i} — {clusters_i[i]['sugestao_canonico_label']} ({clusters_i[i]['n_variantes']} variantes, {clusters_i[i]['total_ocorrencias']} ocorr.)",
-                key="st_ins_sel",
-            )
-            cl = clusters_i[sel_idx]
-            st.dataframe(pd.DataFrame(cl["membros"]), width="stretch", hide_index=True)
+            for idx in range(start, end):
+                cl = clusters_i[idx]
+                header_label = (
+                    f"#{idx}  |  {cl['sugestao_canonico_label']}  —  "
+                    f"{cl['n_variantes']} variantes · {cl['total_ocorrencias']} ocorrências"
+                )
+                with st.expander(header_label, expanded=False):
+                    df_mem = pd.DataFrame(
+                        [
+                            {
+                                "incluir_na_fusao": True,
+                                "ins_id": m["id"],
+                                "variante": m["label"],
+                                "ocorrencias": m["count"],
+                                "sigla": m.get("sigla") or "",
+                                "ror_id": m.get("ror_id") or "",
+                                "pais": m.get("pais") or "",
+                            }
+                            for m in cl["membros"]
+                        ]
+                    )
+                    edited = st.data_editor(
+                        df_mem,
+                        width="stretch",
+                        hide_index=True,
+                        disabled=["ins_id", "variante", "ocorrencias", "sigla", "ror_id", "pais"],
+                        key=f"ed_ins_{meth_ins}_{idx}_{cl['sugestao_canonico_id']}",
+                    )
+                    selected_rows = edited[edited["incluir_na_fusao"] == True]  # noqa: E712
+                    sel_ids = selected_rows["ins_id"].tolist()
 
-            with st.form("form_merge_ins_cluster"):
-                new_name = st.text_input("Nome canônico final", value=cl["sugestao_canonico_label"])
-                col_a, col_b, col_c = st.columns(3)
-                sigla_in = col_a.text_input("Sigla (opcional)", value=cl["membros"][0].get("sigla") or "")
-                ror_in = col_b.text_input("ROR ID (opcional)", value=cl["membros"][0].get("ror_id") or "")
-                pais_in = col_c.text_input("País (opcional)", value=cl["membros"][0].get("pais") or "")
-                resp_i = st.text_input("Responsável", value="pesquisador")
-                just_i = st.text_input("Justificativa", value=f"Fusão de cluster ({meth_ins}) revisada no Estúdio em Lote")
-                if st.form_submit_button("Aprovar e fundir este cluster", type="primary"):
-                    res = apply_institution_cluster_merge(
-                        conn,
-                        canonical_ins_id=cl["sugestao_canonico_id"],
-                        merge_ins_ids=[m["id"] for m in cl["membros"]],
-                        new_canonical_name=new_name,
-                        sigla=sigla_in or None,
-                        ror_id=ror_in or None,
-                        pais=pais_in or None,
-                        responsavel=resp_i.strip() or "pesquisador",
-                        justificativa=just_i.strip() or "Fusão de cluster institucional",
-                    )
-                    st.success(
-                        f"Cluster fundido! {res['merged_count']} variantes unificadas ({res['reassigned_occurrences']} ocorrências). "
-                        f"Decisão `{res['decisao_id']}` | Log JSON `{res['op_log']['or_id']}`."
-                    )
-                    st.rerun()
+                    with st.form(key=f"frm_ins_{meth_ins}_{idx}_{cl['sugestao_canonico_id']}"):
+                        f1, f2 = st.columns([2, 1])
+                        new_name = f1.text_input("Nome canônico final", value=cl["sugestao_canonico_label"])
+                        canon_choice = f2.selectbox(
+                            "ID canônico de destino",
+                            sel_ids if sel_ids else [cl["sugestao_canonico_id"]],
+                        )
+                        fa, fb, fc = st.columns(3)
+                        sigla_in = fa.text_input("Sigla (opcional)", value=cl["membros"][0].get("sigla") or "")
+                        ror_in = fb.text_input("ROR ID (opcional)", value=cl["membros"][0].get("ror_id") or "")
+                        pais_in = fc.text_input("País (opcional)", value=cl["membros"][0].get("pais") or "")
+                        just_i = st.text_input(
+                            "Justificativa",
+                            value=f"Fusão de cluster institucional ({meth_ins}) revisada variante a variante",
+                        )
+                        if st.form_submit_button(
+                            f"Aprovar e fundir {len(sel_ids)} variantes selecionadas",
+                            type="primary",
+                        ):
+                            if len(sel_ids) < 2:
+                                st.warning("Selecione pelo menos 2 variantes para fundir.")
+                            else:
+                                res = apply_institution_cluster_merge(
+                                    conn,
+                                    canonical_ins_id=canon_choice,
+                                    merge_ins_ids=sel_ids,
+                                    new_canonical_name=new_name,
+                                    sigla=sigla_in or None,
+                                    ror_id=ror_in or None,
+                                    pais=pais_in or None,
+                                    responsavel=resp_global_i.strip() or "pesquisador",
+                                    justificativa=just_i.strip() or "Fusão de cluster institucional",
+                                )
+                                st.success(
+                                    f"Cluster #{idx} fundido! {res['merged_count']} variantes unificadas "
+                                    f"({res['reassigned_occurrences']} ocorrências). Decisão `{res['decisao_id']}`."
+                                )
+                                st.rerun()
 
     # ------------------------------------------------------------------
-    # Aba 2: Clustering & Split de Palavras-chave
+    # Aba 2: Clustering & Split de Palavras-chave (linhas expansíveis)
     # ------------------------------------------------------------------
     with tab_kw:
         st.subheader("A) Clustering de Variantes Terminológicas")
-        ck1, ck2, ck3 = st.columns(3)
+        ck1, ck2, ck3, ck4 = st.columns([2, 1, 1, 1.5])
         meth_kw = ck1.selectbox("Algoritmo", ["fingerprint", "ngram_2", "rapidfuzz"], key="st_kw_meth")
         thr_kw = ck2.slider("Limiar RapidFuzz (%)", 85.0, 99.0, 93.0, 1.0, key="st_kw_thr")
-        min_kw = ck3.number_input("Frequência mínima", 1, 50, 2, key="st_kw_min")
+        min_kw = ck3.number_input("Freq. mín.", 1, 50, 2, key="st_kw_min")
+        q_kw = ck4.text_input("Filtrar termo", value="", key="st_kw_q")
 
         clusters_k = cluster_keywords(conn, method=meth_kw, threshold=thr_kw, min_count=int(min_kw))
-        st.write(f"Clusters terminológicos detectados: **{len(clusters_k)}**")
-        if clusters_k:
-            df_ck = pd.DataFrame(
-                [
-                    {
-                        "idx": idx,
-                        "termo_sugerido": c["sugestao_canonico_label"],
-                        "n_variantes": c["n_variantes"],
-                        "freq_total": c["total_ocorrencias"],
-                        "variantes": " | ".join(f"{m['label']} ({m['count']})" for m in c["membros"][:5]),
-                    }
-                    for idx, c in enumerate(clusters_k[:100])
-                ]
-            )
-            st.dataframe(df_ck, width="stretch", hide_index=True)
+        if q_kw.strip():
+            qlk = q_kw.strip().lower()
+            clusters_k = [
+                c
+                for c in clusters_k
+                if qlk in c["sugestao_canonico_label"].lower()
+                or any(qlk in m["label"].lower() for m in c["membros"])
+            ]
 
-            sel_k = st.selectbox(
-                "Selecionar cluster terminológico",
-                list(range(min(len(clusters_k), 100))),
-                format_func=lambda i: f"#{i} — {clusters_k[i]['sugestao_canonico_label']} ({clusters_k[i]['n_variantes']} variantes)",
-                key="st_kw_sel",
-            )
-            clk = clusters_k[sel_k]
-            with st.form("form_merge_kw_cluster"):
-                new_kw = st.text_input("Termo normalizado canônico", value=clk["sugestao_canonico_label"])
-                resp_k = st.text_input("Responsável", value="pesquisador")
-                just_k = st.text_input("Justificativa", value=f"Unificação terminológica ({meth_kw})")
-                if st.form_submit_button("Fundir cluster terminológico", type="primary"):
-                    res_k = apply_keyword_cluster_merge(
-                        conn,
-                        canonical_termo_id=clk["sugestao_canonico_id"],
-                        merge_termo_ids=[m["id"] for m in clk["membros"]],
-                        new_termo_norm=new_kw,
-                        responsavel=resp_k.strip() or "pesquisador",
-                        justificativa=just_k.strip() or "Fusão terminológica",
+        st.write(
+            f"Clusters terminológicos detectados: **{len(clusters_k)}** "
+            "— clique em qualquer linha para expandir as variantes uma a uma."
+        )
+        if clusters_k:
+            k_page_size = 15
+            k_total_pages = max(1, (len(clusters_k) + k_page_size - 1) // k_page_size)
+            ck_pg, ck_rev = st.columns([1, 2])
+            k_page = ck_pg.number_input("Página (termos)", min_value=1, max_value=k_total_pages, value=1, key="st_kw_page")
+            resp_global_k = ck_rev.text_input("Responsável (termos)", value="pesquisador", key="st_kw_resp_g")
+            k_start = (int(k_page) - 1) * k_page_size
+            k_end = min(len(clusters_k), k_start + k_page_size)
+
+            for idx in range(k_start, k_end):
+                clk = clusters_k[idx]
+                k_hdr = (
+                    f"#{idx}  |  {clk['sugestao_canonico_label']}  —  "
+                    f"{clk['n_variantes']} variantes · {clk['total_ocorrencias']} ocorrências"
+                )
+                with st.expander(k_hdr, expanded=False):
+                    df_kmem = pd.DataFrame(
+                        [
+                            {
+                                "incluir_na_fusao": True,
+                                "termo_aut_id": m["id"],
+                                "variante": m["label"],
+                                "ocorrencias": m["count"],
+                                "idioma": m.get("idioma") or "",
+                                "cat_id": m.get("cat_id") or "",
+                            }
+                            for m in clk["membros"]
+                        ]
                     )
-                    st.success(f"Termos unificados! Decisão `{res_k['decisao_id']}` ({res_k['reassigned_occurrences']} ocorrências).")
-                    st.rerun()
+                    edited_k = st.data_editor(
+                        df_kmem,
+                        width="stretch",
+                        hide_index=True,
+                        disabled=["termo_aut_id", "variante", "ocorrencias", "idioma", "cat_id"],
+                        key=f"ed_kw_{meth_kw}_{idx}_{clk['sugestao_canonico_id']}",
+                    )
+                    sel_k_ids = edited_k[edited_k["incluir_na_fusao"] == True]["termo_aut_id"].tolist()  # noqa: E712
+
+                    with st.form(key=f"frm_kw_{meth_kw}_{idx}_{clk['sugestao_canonico_id']}"):
+                        kf1, kf2 = st.columns([2, 1])
+                        new_kw = kf1.text_input("Termo normalizado canônico", value=clk["sugestao_canonico_label"])
+                        canon_k_choice = kf2.selectbox(
+                            "ID canônico de destino",
+                            sel_k_ids if sel_k_ids else [clk["sugestao_canonico_id"]],
+                        )
+                        just_k = st.text_input("Justificativa", value=f"Unificação terminológica ({meth_kw}) revisada variante a variante")
+                        if st.form_submit_button(
+                            f"Fundir {len(sel_k_ids)} variantes selecionadas",
+                            type="primary",
+                        ):
+                            if len(sel_k_ids) < 2:
+                                st.warning("Selecione pelo menos 2 variantes para fundir.")
+                            else:
+                                res_k = apply_keyword_cluster_merge(
+                                    conn,
+                                    canonical_termo_id=canon_k_choice,
+                                    merge_termo_ids=sel_k_ids,
+                                    new_termo_norm=new_kw,
+                                    responsavel=resp_global_k.strip() or "pesquisador",
+                                    justificativa=just_k.strip() or "Fusão terminológica",
+                                )
+                                st.success(
+                                    f"Cluster #{idx} unificado! Decisão `{res_k['decisao_id']}` ({res_k['reassigned_occurrences']} ocorrências)."
+                                )
+                                st.rerun()
 
         st.divider()
         st.subheader("B) Segmentação Controlada de Palavras-chave Compostas (`VAL-012`)")
