@@ -153,3 +153,28 @@ def test_streamlit_app_renders_all_10_pages_without_exceptions(populated_db: Pat
     for page_name in PAGES:
         at.radio(key="sidebar_page").set_value(page_name).run()
         assert not at.exception, f"Erro ao renderizar '{page_name}': {at.exception}"
+
+
+def test_markdown_to_docx_exporter_produces_valid_ooxml(tmp_path: Path) -> None:
+    import zipfile
+    import xml.etree.ElementTree as ET
+    from scientiagraph.ui.docx_exporter import export_markdown_file_to_docx
+
+    md = tmp_path / "doc.md"
+    md.write_text(
+        "# Título Principal\n\nTexto com **negrito**, *itálico* e `codigo`.\n\n"
+        "## 1. Tabela\n\n| Col A | Col B |\n|---|---:|\n| x | 10 |\n\n"
+        "```\nbloco codigo\n```\n",
+        encoding="utf-8",
+    )
+    out = export_markdown_file_to_docx(md, tmp_path / "doc.docx")
+    assert out.exists() and out.stat().st_size > 1000
+    with zipfile.ZipFile(out, "r") as zf:
+        names = set(zf.namelist())
+        assert {"[Content_Types].xml", "word/document.xml", "word/styles.xml", "word/header1.xml", "word/footer1.xml"} <= names
+        for name in names:
+            if name.endswith((".xml", ".rels")):
+                ET.fromstring(zf.read(name))
+        doc_txt = zf.read("word/document.xml").decode("utf-8")
+        assert "Título Principal" in doc_txt
+        assert "bloco codigo" in doc_txt
