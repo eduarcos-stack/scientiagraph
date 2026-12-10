@@ -1,0 +1,31 @@
+# Configuração obrigatória da camada semântica local (Ollama — §8)
+# A IA atua exclusivamente como auxiliar delimitada e nunca altera tabelas canônicas.
+
+base_url: "http://127.0.0.1:11434"
+timeout_seconds: 120
+
+primary_model: "qwen2.5:3b-instruct-q4_K_M"
+eval_model: "qwen2.5:3b-instruct-q8_0"
+
+generation:
+  temperature: 0.0
+  num_ctx: 2048
+  num_predict: 384
+  seed: 42
+
+# Variáveis de ambiente obrigatórias do servidor Ollama (§8)
+ollama_env:
+  OLLAMA_NUM_PARALLEL: "1"
+  OLLAMA_MAX_LOADED_MODELS: "1"
+  OLLAMA_FLASH_ATTENTION: "1"
+  OLLAMA_KV_CACHE_TYPE: "q8_0"
+  OLLAMA_CONTEXT_LENGTH: "2048"
+
+# Guardião de memória sem swap: interrompe com segurança se a RAM física livre cair abaixo do piso
+memory_guard:
+  enforce_no_swap: true
+  min_free_ram_mb_by_model:
+    "qwen2.5:3b-instruct-q4_K_M": 2800
+    "qwen2.5:3b-instruct-q8_0": 4400
+  default_min_free_ram_mb: 3200
+  max_commit_over_phys_ratio: 1.05

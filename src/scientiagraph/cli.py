@@ -18,6 +18,8 @@ from scientiagraph.gold.gephi_exporter import export_gold_products
 from scientiagraph.gold.jaccard import build_jaccard_matrix
 from scientiagraph.gold.movements import build_movement_networks
 from scientiagraph.gold.presence import build_author_presence, load_periodization_scheme
+from scientiagraph.semantic.assistant import assist_pending_candidates, evaluate_models_q4_vs_q8
+from scientiagraph.semantic.ollama_client import LocalOllamaClient, load_ollama_config
 from scientiagraph.silver.author_disambiguator import run_author_disambiguation
 from scientiagraph.silver.curation import (
     export_sprint1_human_review_package,
@@ -311,6 +313,22 @@ def main(argv: Optional[list[str]] = None) -> int:
     p_ori.add_argument("--csv", required=True)
     p_ori.add_argument("--by", default="pesquisador")
 
+    p_sc = sub.add_parser("semantic-check", help="Sprint 4: verifica RAM sem swap, servidor Ollama local e modelos q4_K_M / q8_0")
+    p_sc.add_argument("--config-dir", default=None)
+
+    p_sa = sub.add_parser("semantic-assist", help="Sprint 4: gera sugestões semânticas delimitadas para candidatos pendentes (sem alterar corpus canônico)")
+    p_sa.add_argument("--db", default="data/scientiagraph.db")
+    p_sa.add_argument("--type", required=True, choices=["reconciliacao_instituicao", "equivalencia_termo", "desambiguacao_autor", "duplicata_artigo"])
+    p_sa.add_argument("--limit", type=int, default=20)
+    p_sa.add_argument("--model", default=None)
+    p_sa.add_argument("--config-dir", default=None)
+
+    p_se = sub.add_parser("semantic-eval", help="Sprint 4: avaliação comparativa qwen2.5:3b-instruct-q4_K_M vs q8_0")
+    p_se.add_argument("--db", default="data/scientiagraph.db")
+    p_se.add_argument("--type", default="reconciliacao_instituicao", choices=["reconciliacao_instituicao", "equivalencia_termo", "desambiguacao_autor", "duplicata_artigo"])
+    p_se.add_argument("--sample", type=int, default=10)
+    p_se.add_argument("--config-dir", default=None)
+
     args = parser.parse_args(argv)
     if args.command == "ingest-validate":
         res = run_sprint1_pipeline(
@@ -369,6 +387,34 @@ def main(argv: Optional[list[str]] = None) -> int:
         conn = connect_db(Path(args.db))
         try:
             res = import_openrefine_institutions_csv(conn, Path(args.csv), args.by)
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            return 0
+        finally:
+            conn.close()
+
+    if args.command == "semantic-check":
+        cfg = load_ollama_config(Path(args.config_dir) if args.config_dir else None)
+        client = LocalOllamaClient(cfg)
+        print(json.dumps(client.check_health(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "semantic-assist":
+        cfg = load_ollama_config(Path(args.config_dir) if args.config_dir else None)
+        client = LocalOllamaClient(cfg)
+        conn = connect_db(Path(args.db))
+        try:
+            res = assist_pending_candidates(conn, client, tipo_reconciliacao=args.type, limit=args.limit, model=args.model)
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            return 0
+        finally:
+            conn.close()
+
+    if args.command == "semantic-eval":
+        cfg = load_ollama_config(Path(args.config_dir) if args.config_dir else None)
+        client = LocalOllamaClient(cfg)
+        conn = connect_db(Path(args.db))
+        try:
+            res = evaluate_models_q4_vs_q8(conn, client, tipo_reconciliacao=args.type, sample_size=args.sample)
             print(json.dumps(res, ensure_ascii=False, indent=2))
             return 0
         finally:
