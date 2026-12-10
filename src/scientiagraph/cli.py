@@ -14,10 +14,25 @@ from scientiagraph.bronze.scanner import scan_folder
 from scientiagraph.config import load_config
 from scientiagraph.contracts import ScanRequest
 from scientiagraph.db.connection import connect_db, finish_run, init_db, start_run
+from scientiagraph.gold.abductive import export_abductive_markdown, seed_bloco1_candidate_hypotheses
+from scientiagraph.gold.analytics import (
+    compute_author_trajectories,
+    compute_editorial_endogeneity,
+    compute_temporal_evolution,
+)
 from scientiagraph.gold.gephi_exporter import export_gold_products
 from scientiagraph.gold.jaccard import build_jaccard_matrix
 from scientiagraph.gold.movements import build_movement_networks
+from scientiagraph.gold.networks_extra import (
+    build_coauthorship_and_circulation_correlation,
+    build_institutional_collaboration_network,
+    build_thematic_affinity_and_journal_communities,
+)
 from scientiagraph.gold.presence import build_author_presence, load_periodization_scheme
+from scientiagraph.gold.sensitivity_and_null import (
+    run_permutation_null_model,
+    run_sensitivity_analysis,
+)
 from scientiagraph.semantic.assistant import assist_pending_candidates, evaluate_models_q4_vs_q8
 from scientiagraph.semantic.ollama_client import LocalOllamaClient, load_ollama_config
 from scientiagraph.silver.author_disambiguator import run_author_disambiguation
@@ -173,6 +188,69 @@ def run_sprint2_pipeline(
         conn.close()
 
 
+def run_sprint5_analytics_pipeline(
+    db_path: Path,
+    report_dir: Path,
+    esquema_id: str = "bienal_2016_2025",
+    n_permutations: int = 200,
+    seed: int = 42,
+    fractional_coauthorship: bool = False,
+    include_student_ties: bool = True,
+    config_dir: Optional[Path] = None,
+) -> dict:
+    """Executa análises complementares, sensibilidade, modelo nulo por permutação e quadro abdutivo (Sprint 5)."""
+    config = load_config(config_dir)
+    conn = connect_db(db_path)
+    init_db(conn, config)
+    run_id = start_run(conn, stage="gold_build", config_hash=config.config_hash, notes=f"analytics_s5:{esquema_id}")
+
+    try:
+        scheme = load_periodization_scheme(conn, esquema_id)
+        trajectories = compute_author_trajectories(conn, scheme)
+        endogeneity = compute_editorial_endogeneity(conn, include_student_ties=include_student_ties)
+        temporal = compute_temporal_evolution(conn)
+        coauthorship = build_coauthorship_and_circulation_correlation(
+            conn, scheme, fractional_weight=fractional_coauthorship
+        )
+        institutional = build_institutional_collaboration_network(
+            conn, scheme, include_student_ties=include_student_ties
+        )
+        thematic_comms = build_thematic_affinity_and_journal_communities(conn, scheme)
+        sensitivity = run_sensitivity_analysis(conn, scheme)
+        null_model = run_permutation_null_model(
+            conn, scheme, n_permutations=n_permutations, seed=seed
+        )
+        seeded_hips = seed_bloco1_candidate_hypotheses(conn)
+
+        report_dir.mkdir(parents=True, exist_ok=True)
+        abductive_md = export_abductive_markdown(conn, report_dir / "quadro_abdutivo.md")
+
+        summary = {
+            "run_id": run_id,
+            "esquema_id": esquema_id,
+            "trajetorias_e_indicadores": trajectories,
+            "endogenia_editorial": endogeneity,
+            "evolucao_temporal": temporal,
+            "rede_coautoria": coauthorship,
+            "rede_institucional": institutional,
+            "afinidade_tematica_e_comunidades": thematic_comms,
+            "analise_sensibilidade": sensitivity,
+            "modelo_nulo_permutacao": null_model,
+            "hipoteses_abdutivas_registradas": seeded_hips,
+            "quadro_abdutivo_md": str(abductive_md.resolve()),
+        }
+        (report_dir / f"sprint5_analytics_{esquema_id}.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        finish_run(conn, run_id, status="completed", summary={"run_id": run_id, "esquema_id": esquema_id})
+        return summary
+    except Exception as exc:
+        finish_run(conn, run_id, status="failed", notes=str(exc))
+        raise
+    finally:
+        conn.close()
+
+
 def run_sprint3_gold_pipeline(
     db_path: Path,
     gold_dir: Path,
@@ -264,6 +342,69 @@ def run_sprint3_gold_pipeline(
         conn.close()
 
 
+def run_sprint5_analytics_pipeline(
+    db_path: Path,
+    report_dir: Path,
+    esquema_id: str = "bienal_2016_2025",
+    n_permutations: int = 200,
+    seed: int = 42,
+    fractional_coauthorship: bool = False,
+    include_student_ties: bool = True,
+    config_dir: Optional[Path] = None,
+) -> dict:
+    """Executa análises complementares, sensibilidade, modelo nulo por permutação e quadro abdutivo (Sprint 5)."""
+    config = load_config(config_dir)
+    conn = connect_db(db_path)
+    init_db(conn, config)
+    run_id = start_run(conn, stage="gold_build", config_hash=config.config_hash, notes=f"analytics_s5:{esquema_id}")
+
+    try:
+        scheme = load_periodization_scheme(conn, esquema_id)
+        trajectories = compute_author_trajectories(conn, scheme)
+        endogeneity = compute_editorial_endogeneity(conn, include_student_ties=include_student_ties)
+        temporal = compute_temporal_evolution(conn)
+        coauthorship = build_coauthorship_and_circulation_correlation(
+            conn, scheme, fractional_weight=fractional_coauthorship
+        )
+        institutional = build_institutional_collaboration_network(
+            conn, scheme, include_student_ties=include_student_ties
+        )
+        thematic_comms = build_thematic_affinity_and_journal_communities(conn, scheme)
+        sensitivity = run_sensitivity_analysis(conn, scheme)
+        null_model = run_permutation_null_model(
+            conn, scheme, n_permutations=n_permutations, seed=seed
+        )
+        seeded_hips = seed_bloco1_candidate_hypotheses(conn)
+
+        report_dir.mkdir(parents=True, exist_ok=True)
+        abductive_md = export_abductive_markdown(conn, report_dir / "quadro_abdutivo.md")
+
+        summary = {
+            "run_id": run_id,
+            "esquema_id": esquema_id,
+            "trajetorias_e_indicadores": trajectories,
+            "endogenia_editorial": endogeneity,
+            "evolucao_temporal": temporal,
+            "rede_coautoria": coauthorship,
+            "rede_institucional": institutional,
+            "afinidade_tematica_e_comunidades": thematic_comms,
+            "analise_sensibilidade": sensitivity,
+            "modelo_nulo_permutacao": null_model,
+            "hipoteses_abdutivas_registradas": seeded_hips,
+            "quadro_abdutivo_md": str(abductive_md.resolve()),
+        }
+        (report_dir / f"sprint5_analytics_{esquema_id}.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        finish_run(conn, run_id, status="completed", summary={"run_id": run_id, "esquema_id": esquema_id})
+        return summary
+    except Exception as exc:
+        finish_run(conn, run_id, status="failed", notes=str(exc))
+        raise
+    finally:
+        conn.close()
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="scientiagraph",
@@ -328,6 +469,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     p_se.add_argument("--type", default="reconciliacao_instituicao", choices=["reconciliacao_instituicao", "equivalencia_termo", "desambiguacao_autor", "duplicata_artigo"])
     p_se.add_argument("--sample", type=int, default=10)
     p_se.add_argument("--config-dir", default=None)
+
+    p_s5 = sub.add_parser("run-analytics", help="Sprint 5: trajetórias, endogenia, coautoria, comunidades, sensibilidade, modelo nulo e interpretação abdutiva")
+    p_s5.add_argument("--db", default="data/scientiagraph.db")
+    p_s5.add_argument("--reports", default="data/reports")
+    p_s5.add_argument("--scheme", default="bienal_2016_2025")
+    p_s5.add_argument("--permutations", type=int, default=200)
+    p_s5.add_argument("--seed", type=int, default=42)
+    p_s5.add_argument("--fractional-coauthorship", action="store_true")
+    p_s5.add_argument("--exclude-student-ties", action="store_true")
+    p_s5.add_argument("--config-dir", default=None)
 
     args = parser.parse_args(argv)
     if args.command == "ingest-validate":
@@ -419,6 +570,35 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 0
         finally:
             conn.close()
+
+    if args.command == "run-analytics":
+        res = run_sprint5_analytics_pipeline(
+            db_path=Path(args.db),
+            report_dir=Path(args.reports),
+            esquema_id=args.scheme,
+            n_permutations=args.permutations,
+            seed=args.seed,
+            fractional_coauthorship=args.fractional_coauthorship,
+            include_student_ties=not args.exclude_student_ties,
+            config_dir=Path(args.config_dir) if args.config_dir else None,
+        )
+        # Imprime resumo compacto na stdout (relatório completo fica salvo no JSON)
+        print(
+            json.dumps(
+                {
+                    "run_id": res["run_id"],
+                    "esquema_id": res["esquema_id"],
+                    "trajetorias_agregadas": res["trajetorias_e_indicadores"]["trajetorias_agregadas"],
+                    "coautoria": {k: v for k, v in res["rede_coautoria"].items() if k != "top_10_autores_centrais"},
+                    "sensibilidade": res["analise_sensibilidade"]["cenarios"],
+                    "modelo_nulo_transicoes": res["modelo_nulo_permutacao"]["por_transicao"],
+                    "quadro_abdutivo_md": res["quadro_abdutivo_md"],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
 
     return 1
 
