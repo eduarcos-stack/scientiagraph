@@ -59,8 +59,8 @@ def is_postgres_url(target: Any) -> bool:
     return low.startswith("postgresql://") or low.startswith("postgres://")
 
 
-def _replace_qmark_placeholders(sql: str) -> str:
-    """Converte `?` -> `%s` fora de literais de string simples `'...'` e escapa `%` literal."""
+def _replace_qmark_placeholders(sql: str, *, escape_percent: bool = True) -> str:
+    """Converte `?` -> `%s` fora de literais de string simples `'...'` e escapa `%` quando há parâmetros."""
     out: list[str] = []
     in_single = False
     i = 0
@@ -76,7 +76,7 @@ def _replace_qmark_placeholders(sql: str) -> str:
             in_single = not in_single
         elif ch == "?" and not in_single:
             out.append("%s")
-        elif ch == "%":
+        elif ch == "%" and escape_percent:
             out.append("%%")
         else:
             out.append(ch)
@@ -84,7 +84,7 @@ def _replace_qmark_placeholders(sql: str) -> str:
     return "".join(out)
 
 
-def translate_sql_for_postgres(sql: str) -> Optional[str]:
+def translate_sql_for_postgres(sql: str, *, has_params: bool = True) -> Optional[str]:
     """Traduz uma instrução SQL no estilo SQLite do ScientiaGraph para PostgreSQL padrão.
     Retorna `None` para comandos exclusivos do SQLite (como `PRAGMA`)."""
     stripped = sql.strip()
@@ -98,7 +98,7 @@ def translate_sql_for_postgres(sql: str) -> Optional[str]:
         body = _INSERT_OR_IGNORE_RE.sub("INSERT INTO", stripped, count=1).rstrip(";")
         if "ON CONFLICT" not in body.upper():
             body = f"{body} ON CONFLICT DO NOTHING"
-        return _replace_qmark_placeholders(body)
+        return _replace_qmark_placeholders(body, escape_percent=has_params)
 
     # INSERT OR REPLACE INTO tbl (c1, c2, ...) VALUES (...) -> ON CONFLICT (pk) DO UPDATE SET ...
     m_rep = _INSERT_OR_REPLACE_RE.match(stripped)
@@ -113,9 +113,9 @@ def translate_sql_for_postgres(sql: str) -> Optional[str]:
             body = f"{body} ON CONFLICT ({pk}) DO UPDATE SET {set_clause}"
         else:
             body = f"{body} ON CONFLICT ({pk}) DO NOTHING"
-        return _replace_qmark_placeholders(body)
+        return _replace_qmark_placeholders(body, escape_percent=has_params)
 
-    return _replace_qmark_placeholders(stripped)
+    return _replace_qmark_placeholders(stripped, escape_percent=has_params)
 
 
 class DualRow:
@@ -177,26 +177,28 @@ class _DualCursor:
 
 
 class PostgresCompatConnection:
-    """Wrapper fino sobre `psycopg.Connection` com API idêntica a `sqlite3.Connection`."""
+    """Wrapper fino sobre `psycopg` (v3) ou `pg8000` (Python puro) com API idêntica a `sqlite3.Connection`."""
 
     backend_name: str = "postgres"
 
-    def __init__(self, raw_conn: Any) -> None:
+    def __init__(self, raw_conn: Any, driver_name: str = "psycopg") -> None:
         self._raw = raw_conn
+        self.driver_name = driver_name
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> _DualCursor:
-        pg_sql = translate_sql_for_postgres(sql)
+        has_p = bool(params)
+        pg_sql = translate_sql_for_postgres(sql, has_params=has_p)
         if pg_sql is None:
             return _DualCursor(None, noop=True)
         cur = self._raw.cursor()
-        if params:
+        if has_p:
             cur.execute(pg_sql, tuple(params))
         else:
             cur.execute(pg_sql)
         return _DualCursor(cur)
 
     def executemany(self, sql: str, seq_of_params: Iterable[Sequence[Any]]) -> _DualCursor:
-        pg_sql = translate_sql_for_postgres(sql)
+        pg_sql = translate_sql_for_postgres(sql, has_params=True)
         if pg_sql is None:
             return _DualCursor(None, noop=True)
         cur = self._raw.cursor()
@@ -204,8 +206,33 @@ class PostgresCompatConnection:
         return _DualCursor(cur)
 
     def executescript(self, script_sql: str) -> None:
-        with self._raw.cursor() as cur:
-            cur.execute(script_sql)
+        cur = self._raw.cursor()
+        try:
+            if self.driver_name == "pg8000":
+                # Divide instruções respeitando blocos DO $$ ... $$;
+                stmts: list[str] = []
+                buf: list[str] = []
+                in_dollar = False
+                for line in script_sql.splitlines():
+                    st_line = line.strip()
+                    if not st_line or st_line.startswith("--"):
+                        continue
+                    if "$$" in line:
+                        count_dd = line.count("$$")
+                        if count_dd % 2 == 1:
+                            in_dollar = not in_dollar
+                    buf.append(line)
+                    if not in_dollar and st_line.endswith(";"):
+                        stmts.append("\n".join(buf))
+                        buf = []
+                if buf:
+                    stmts.append("\n".join(buf))
+                for stmt in stmts:
+                    cur.execute(stmt)
+            else:
+                cur.execute(script_sql)
+        finally:
+            cur.close()
 
     def commit(self) -> None:
         self._raw.commit()
@@ -217,21 +244,102 @@ class PostgresCompatConnection:
         self._raw.close()
 
 
+def parse_postgres_url_safe(pg_url: str) -> dict[str, Any]:
+    """Faz parsing seguro de URL PostgreSQL mesmo quando a senha contém `@`, `:` ou acentos."""
+    import urllib.parse
+
+    s = pg_url.strip()
+    if s.lower().startswith("postgresql://"):
+        rest = s[len("postgresql://") :]
+    elif s.lower().startswith("postgres://"):
+        rest = s[len("postgres://") :]
+    else:
+        raise ValueError("URL PostgreSQL deve começar com postgresql:// ou postgres://")
+
+    # Separa query string (?sslmode=require...)
+    if "?" in rest:
+        before_q, query_str = rest.split("?", 1)
+    else:
+        before_q, query_str = rest, ""
+
+    # Separa authority / database pelo ÚLTIMO `/` antes da query (ou primeiro `/` após o último `@`)
+    if "@" not in before_q:
+        raise ValueError("URL PostgreSQL inválida: ausente separador '@' entre credenciais e host.")
+    userinfo, host_and_db = before_q.rsplit("@", 1)
+
+    if ":" in userinfo:
+        user_raw, pass_raw = userinfo.split(":", 1)
+    else:
+        user_raw, pass_raw = userinfo, ""
+
+    if "/" in host_and_db:
+        hostport, dbname = host_and_db.split("/", 1)
+    else:
+        hostport, dbname = host_and_db, "postgres"
+
+    if ":" in hostport:
+        host, port_str = hostport.rsplit(":", 1)
+        port = int(port_str)
+    else:
+        host, port = hostport, 5432
+
+    user = urllib.parse.unquote(user_raw)
+    password = urllib.parse.unquote(pass_raw)
+    qs = dict(urllib.parse.parse_qsl(query_str))
+    use_ssl = qs.get("sslmode", "require" if host not in ("localhost", "127.0.0.1") else "disable") != "disable"
+
+    return {
+        "user": user,
+        "password": password,
+        "host": host,
+        "port": port,
+        "database": dbname or "postgres",
+        "ssl": use_ssl,
+    }
+
+
 def connect_postgres(pg_url: str) -> PostgresCompatConnection:
-    """Abre conexão PostgreSQL via `psycopg` (v3) com SSL adequado para Supabase/Neon."""
+    """Abre conexão PostgreSQL tentando `psycopg` (C/binary) com fallback automático para `pg8000` (Python puro)."""
+    import ssl
+    import urllib.parse
+
+    cfg = parse_postgres_url_safe(pg_url)
+
+    # 1. Tenta psycopg (v3) — preferido em Linux / Streamlit Cloud
+    psycopg_err: Optional[Exception] = None
     try:
         import psycopg
-    except ImportError as exc:
-        raise RuntimeError(
-            "Driver PostgreSQL `psycopg` não instalado. Execute: pip install 'psycopg[binary]'"
-        ) from exc
 
-    url = pg_url.strip()
-    if "sslmode=" not in url.lower() and "localhost" not in url.lower() and "127.0.0.1" not in url.lower():
-        sep = "&" if "?" in url else "?"
-        url = f"{url}{sep}sslmode=require"
-    raw = psycopg.connect(url)
-    return PostgresCompatConnection(raw)
+        encoded_user = urllib.parse.quote(cfg["user"], safe="")
+        encoded_pass = urllib.parse.quote(cfg["password"], safe="")
+        ssl_q = "?sslmode=require" if cfg["ssl"] else ""
+        safe_url = f"postgresql://{encoded_user}:{encoded_pass}@{cfg['host']}:{cfg['port']}/{cfg['database']}{ssl_q}"
+        raw = psycopg.connect(safe_url)
+        return PostgresCompatConnection(raw, driver_name="psycopg")
+    except Exception as exc:
+        psycopg_err = exc
+
+    # 2. Fallback 100% Python puro (pg8000) — imune a bloqueios de DLL do Windows Application Control
+    try:
+        import pg8000.dbapi as pg8000
+
+        pg8000.paramstyle = "format"
+        ssl_ctx = ssl.create_default_context() if cfg["ssl"] else None
+        raw = pg8000.connect(
+            user=cfg["user"],
+            password=cfg["password"],
+            host=cfg["host"],
+            port=cfg["port"],
+            database=cfg["database"],
+            ssl_context=ssl_ctx,
+        )
+        return PostgresCompatConnection(raw, driver_name="pg8000")
+    except Exception as pg8_err:
+        raise RuntimeError(
+            f"Não foi possível conectar ao PostgreSQL. "
+            f"psycopg: {psycopg_err} | pg8000: {pg8_err}. "
+            f"Instale `pg8000` (Python puro, sem DLL) com: python -m pip install pg8000"
+        ) from pg8_err
 
 
 def table_exists(conn: Any, table_name: str) -> bool:

@@ -7,6 +7,7 @@ from pathlib import Path
 from scientiagraph.db.backend import (
     DualRow,
     is_postgres_url,
+    parse_postgres_url_safe,
     table_exists,
     translate_sql_for_postgres,
 )
@@ -41,6 +42,15 @@ def test_postgres_sql_translation_handles_placeholders_and_upserts() -> None:
     )
     assert rep is not None
     assert "ON CONFLICT (cache_hash) DO UPDATE SET provedor = excluded.provedor, resposta_json = excluded.resposta_json" in rep
+
+    # Parsing seguro de URL com '@' e acento na senha
+    parsed = parse_postgres_url_safe("postgresql://postgres.ref:@SenhaComAcentoé123@aws-0-sa-east-1.pooler.supabase.com:5432/postgres")
+    assert parsed["user"] == "postgres.ref"
+    assert parsed["password"] == "@SenhaComAcentoé123"
+    assert parsed["host"] == "aws-0-sa-east-1.pooler.supabase.com"
+    assert parsed["port"] == 5432
+    assert parsed["database"] == "postgres"
+    assert parsed["ssl"] is True
 
 
 def test_dual_row_matches_sqlite_row_interface() -> None:

@@ -74,7 +74,8 @@ def migrate_sqlite_to_postgres(
     summary: dict[str, int] = {}
 
     try:
-        init_db(dst, config=None)
+        if not table_exists(dst, "periodico"):
+            init_db(dst, config=None)
         tables = [
             t for t in MIGRATION_TABLE_ORDER
             if (include_bronze_raw or t != "bronze_registro_bruto") and table_exists(src, t)
@@ -109,7 +110,7 @@ def migrate_sqlite_to_postgres(
                 prepared_rows = [tuple(r) for r in rows]
 
             existing_cnt = int(dst.execute(f"SELECT COUNT(*) FROM public.{tbl}").fetchone()[0])
-            if existing_cnt == 0:
+            if existing_cnt == 0 and getattr(dst, "driver_name", "psycopg") == "psycopg":
                 # Carga ultra-rápida via COPY FROM STDIN (psycopg v3)
                 with dst._raw.cursor() as cur:
                     with cur.copy(f"COPY public.{tbl} ({col_list}) FROM STDIN") as copy:
@@ -117,10 +118,23 @@ def migrate_sqlite_to_postgres(
                             copy.write_row(pr)
                 dst.commit()
             else:
-                placeholders = ", ".join(["?"] * len(cols))
-                ins_sql = f"INSERT INTO public.{tbl} ({col_list}) VALUES ({placeholders}) ON CONFLICT DO NOTHING"
-                for start in range(0, len(prepared_rows), batch_size):
-                    dst.executemany(ins_sql, prepared_rows[start : start + batch_size])
+                # Multi-row INSERT em lote (20x mais rápido que executemany linha-a-linha em pg8000 sobre nuvem!)
+                ncols = len(cols)
+                # Mantém abaixo do limite de 65535 parâmetros do protocolo Postgres
+                chunk_rows = max(1, min(batch_size, 30000 // max(1, ncols)))
+                single_ph = "(" + ", ".join(["%s"] * ncols) + ")"
+                for start in range(0, len(prepared_rows), chunk_rows):
+                    chunk = prepared_rows[start : start + chunk_rows]
+                    values_sql = ", ".join([single_ph] * len(chunk))
+                    flat_params = [v for row_t in chunk for v in row_t]
+                    cur = dst._raw.cursor()
+                    try:
+                        cur.execute(
+                            f"INSERT INTO public.{tbl} ({col_list}) VALUES {values_sql} ON CONFLICT DO NOTHING",
+                            tuple(flat_params),
+                        )
+                    finally:
+                        cur.close()
                     dst.commit()
 
             if self_ref and deferred_updates:
