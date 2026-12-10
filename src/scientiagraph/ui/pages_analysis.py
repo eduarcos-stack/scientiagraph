@@ -639,7 +639,29 @@ def render_exports_and_reports(conn: sqlite3.Connection) -> None:
             export_sprint1_human_review_package(conn, Path("data/revisao_humana"))
             export_openrefine_tables(conn, Path("data/openrefine"))
             export_abductive_markdown(conn, Path("data/reports/quadro_abdutivo.md"))
-            st.success("Pacote de revisão humana, CSVs OpenRefine e quadro abdutivo atualizados.")
+            st.success("Pacote de revisão humana, 4 CSVs OpenRefine (artigos, autores, instituições, palavras-chave) e quadro abdutivo atualizados.")
+
+        or_dir = Path("data/openrefine")
+        if or_dir.exists() and list(or_dir.glob("*.csv")):
+            or_buf = io.BytesIO()
+            with zipfile.ZipFile(or_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for fp in sorted(or_dir.glob("*.csv")):
+                    zf.write(fp, fp.name)
+            st.download_button(
+                "Baixar Pacote CSVs OpenRefine (artigos + autores + instituições + palavras-chave .zip)",
+                data=or_buf.getvalue(),
+                file_name="scientiagraph_openrefine_csvs.zip",
+                mime="application/zip",
+            )
+
+        rev_xlsx = Path("data/revisao_humana/pacote_validacao_humana_sprint1.xlsx")
+        if rev_xlsx.exists():
+            st.download_button(
+                "Baixar Pacote de Revisão Humana (XLSX)",
+                data=rev_xlsx.read_bytes(),
+                file_name="pacote_validacao_humana_sprint1.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
 
         rep_md = build_reproducibility_report_markdown(conn, sel_scheme)
         st.download_button(

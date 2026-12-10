@@ -63,6 +63,24 @@ def export_openrefine_tables(conn: sqlite3.Connection, output_dir: Path) -> dict
         """
     ).fetchall()
 
+    # 4. Artigos (para facetas de seção, elegibilidade, tipo documental, DOI, idioma e título no OpenRefine)
+    art_rows = conn.execute(
+        """
+        SELECT a.art_id, p.sigla AS periodico, a.id_editorial_principal, a.ano,
+               a.data_publicacao, a.secao_original, r.elegibilidade_status,
+               a.elegivel_flag, a.em_dossie, a.tipo_documental,
+               a.titulo_original, a.titulo_normalizado, a.titulo_en,
+               a.doi_original, a.doi_normalizado, a.idioma_original, a.idioma_iso639_1,
+               a.n_autores_informado, a.n_autores_observado, a.url_artigo,
+               a.status_validacao
+        FROM artigo a
+        JOIN periodico p ON p.per_id = a.per_id
+        LEFT JOIN registro_editorial_original r ON r.art_id = a.art_id
+        GROUP BY a.art_id
+        ORDER BY p.sigla, a.ano, a.id_editorial_principal
+        """
+    ).fetchall()
+
     def _dump(path: Path, rows: list[sqlite3.Row], extra_cols: list[str]) -> int:
         if not rows:
             path.write_text("", encoding="utf-8-sig")
@@ -81,14 +99,17 @@ def export_openrefine_tables(conn: sqlite3.Connection, output_dir: Path) -> dict
     p_aut = output_dir / "openrefine_autores.csv"
     p_ins = output_dir / "openrefine_instituicoes.csv"
     p_kw = output_dir / "openrefine_palavras_chave.csv"
+    p_art = output_dir / "openrefine_artigos.csv"
 
     n_aut = _dump(p_aut, aut_rows, ["aut_id_curado", "nome_canonico_curado", "justificativa_openrefine"])
     n_ins = _dump(p_ins, ins_rows, ["nome_instituicao_curado", "sigla_curada", "ror_id_curado", "justificativa_openrefine"])
     n_kw = _dump(p_kw, kw_rows, ["termo_normalizado_curado", "cat_id_curada", "justificativa_openrefine"])
+    n_art = _dump(p_art, art_rows, ["secao_curada", "tipo_documental_curado", "elegivel_curado", "justificativa_openrefine"])
 
     return {
         "output_dir": str(output_dir.resolve()),
         "files": {
+            "artigos": {"path": str(p_art.resolve()), "rows": n_art},
             "autores": {"path": str(p_aut.resolve()), "rows": n_aut},
             "instituicoes": {"path": str(p_ins.resolve()), "rows": n_ins},
             "palavras_chave": {"path": str(p_kw.resolve()), "rows": n_kw},
