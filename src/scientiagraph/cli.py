@@ -53,6 +53,7 @@ from scientiagraph.silver.openrefine_bridge import (
 )
 from scientiagraph.silver.parser import parse_principal_workbook
 from scientiagraph.silver.validators import run_deterministic_validation
+from scientiagraph.ui.pdf_exporter import export_all_project_reports_to_pdf
 from scientiagraph.ui.visualizations import (
     export_matplotlib_4_networks_panel,
     export_matplotlib_jaccard_heatmap,
@@ -428,6 +429,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     p_fig.add_argument("--min-weight", type=int, default=5)
     p_fig.add_argument("--dpi", type=int, default=300)
 
+    p_pdf = sub.add_parser("export-reports-pdf", help="Exporta todos os relatórios Markdown (docs/ e data/reports/) para PDF (A4)")
+    p_pdf.add_argument("--db", default="data/scientiagraph.db")
+    p_pdf.add_argument("--docs-dir", default="docs")
+    p_pdf.add_argument("--reports", default="data/reports")
+    p_pdf.add_argument("--pdf-docs-dir", default="docs/pdf")
+    p_pdf.add_argument("--scheme", default="bienal_2016_2025")
+
     args = parser.parse_args(argv)
     if args.command == "ingest-validate":
         res = run_sprint1_pipeline(
@@ -580,6 +588,27 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 0
         finally:
             conn.close()
+
+    if args.command == "export-reports-pdf":
+        from scientiagraph.ui.pages_analysis import build_reproducibility_report_markdown
+
+        reports_dir = Path(args.reports)
+        reports_dir.mkdir(parents=True, exist_ok=True)
+        conn = connect_db(Path(args.db))
+        try:
+            rep_md = build_reproducibility_report_markdown(conn, args.scheme)
+            (reports_dir / f"relatorio_reprodutibilidade_{args.scheme}.md").write_text(rep_md, encoding="utf-8")
+            export_abductive_markdown(conn, reports_dir / "quadro_abdutivo.md")
+        finally:
+            conn.close()
+
+        exported = export_all_project_reports_to_pdf(
+            Path(args.docs_dir),
+            reports_dir,
+            Path(args.pdf_docs_dir),
+        )
+        print(json.dumps({"total_pdfs": len(exported), "arquivos": exported}, ensure_ascii=False, indent=2))
+        return 0
 
     return 1
 

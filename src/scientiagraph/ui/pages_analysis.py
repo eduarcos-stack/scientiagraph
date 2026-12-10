@@ -34,6 +34,10 @@ from scientiagraph.silver.curation import (
     revert_curation_decision,
 )
 from scientiagraph.silver.openrefine_bridge import export_openrefine_tables
+from scientiagraph.ui.pdf_exporter import (
+    export_all_project_reports_to_pdf,
+    markdown_to_pdf_bytes,
+)
 from scientiagraph.ui.visualizations import (
     export_matplotlib_4_networks_panel,
     export_matplotlib_jaccard_heatmap,
@@ -664,19 +668,56 @@ def render_exports_and_reports(conn: sqlite3.Connection) -> None:
             )
 
         rep_md = build_reproducibility_report_markdown(conn, sel_scheme)
-        st.download_button(
-            "Baixar Relatório de Reprodutibilidade (Markdown)",
+        rep_pdf = markdown_to_pdf_bytes(rep_md, title=f"Relatório de Reprodutibilidade ({sel_scheme})")
+        c_rmd, c_rpdf = st.columns(2)
+        c_rmd.download_button(
+            "Baixar Reprodutibilidade (MD)",
             data=rep_md.encode("utf-8"),
             file_name=f"relatorio_reprodutibilidade_{sel_scheme}.md",
             mime="text/markdown",
         )
+        c_rpdf.download_button(
+            "Baixar Reprodutibilidade (PDF)",
+            data=rep_pdf,
+            file_name=f"relatorio_reprodutibilidade_{sel_scheme}.pdf",
+            mime="application/pdf",
+        )
+
         abd_path = Path("data/reports/quadro_abdutivo.md")
         if abd_path.exists():
-            st.download_button(
-                "Baixar Quadro de Interpretação Abdutiva (Markdown)",
-                data=abd_path.read_bytes(),
+            abd_md_txt = abd_path.read_text(encoding="utf-8")
+            abd_pdf = markdown_to_pdf_bytes(abd_md_txt, title="Quadro de Interpretação Abdutiva")
+            c_amd, c_apdf = st.columns(2)
+            c_amd.download_button(
+                "Baixar Quadro Abdutivo (MD)",
+                data=abd_md_txt.encode("utf-8"),
                 file_name="quadro_abdutivo.md",
                 mime="text/markdown",
+            )
+            c_apdf.download_button(
+                "Baixar Quadro Abdutivo (PDF)",
+                data=abd_pdf,
+                file_name="quadro_abdutivo.pdf",
+                mime="application/pdf",
+            )
+
+        pdf_docs_dir = Path("docs/pdf")
+        if st.button("Gerar / Atualizar todos os Relatórios em PDF (`docs/pdf/` + `data/reports/`)"):
+            Path("data/reports").mkdir(parents=True, exist_ok=True)
+            (Path("data/reports") / f"relatorio_reprodutibilidade_{sel_scheme}.md").write_text(rep_md, encoding="utf-8")
+            exported_pdfs = export_all_project_reports_to_pdf(Path("docs"), Path("data/reports"), pdf_docs_dir)
+            st.success(f"{len(exported_pdfs)} relatórios convertidos para PDF com sucesso!")
+
+        if pdf_docs_dir.exists() and list(pdf_docs_dir.glob("*.pdf")):
+            pdf_buf = io.BytesIO()
+            with zipfile.ZipFile(pdf_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for fp in sorted(pdf_docs_dir.glob("*.pdf")):
+                    zf.write(fp, fp.name)
+            st.download_button(
+                "Baixar Todos os Relatórios Metodológicos & Sprints (PDF .zip)",
+                data=pdf_buf.getvalue(),
+                file_name="scientiagraph_relatorios_pdf.zip",
+                mime="application/zip",
             )
 
     with st.expander("Pré-visualização do Relatório de Reprodutibilidade"):

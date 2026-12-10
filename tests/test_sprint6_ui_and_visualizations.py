@@ -18,6 +18,7 @@ from scientiagraph.ui.pages_curation import (
     assign_term_category,
     create_thematic_category,
 )
+from scientiagraph.ui.pdf_exporter import markdown_to_pdf_bytes
 from scientiagraph.ui.visualizations import (
     export_matplotlib_4_networks_panel,
     export_matplotlib_jaccard_heatmap,
@@ -123,10 +124,17 @@ def test_thematic_curation_and_custom_periodization_helpers(populated_db: Path) 
                 jaccard_range=(2016, 2020),
             )
 
-        # Relatório de reprodutibilidade
+        # Relatório de reprodutibilidade (MD e PDF)
         md = build_reproducibility_report_markdown(conn, "bienal_2016_2025")
         assert "Relatório de Reprodutibilidade" in md
         assert "Decisões de curadoria reversíveis" in md
+
+        pdf_bytes = markdown_to_pdf_bytes(
+            md + "\n\n| Coluna A | Coluna B |\n|---|---|\n| $env:VAR | Teste acentuação çãé |\n",
+            title="Teste PDF",
+        )
+        assert pdf_bytes[:5] == b"%PDF-"
+        assert len(pdf_bytes) > 2000
     finally:
         conn.close()
 
