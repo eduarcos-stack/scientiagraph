@@ -14,6 +14,7 @@ from scientiagraph.bronze.scanner import scan_folder
 from scientiagraph.config import load_config
 from scientiagraph.contracts import ScanRequest
 from scientiagraph.db.connection import connect_db, finish_run, init_db, start_run
+from scientiagraph.db.migrator import export_postgres_to_sqlite, migrate_sqlite_to_postgres
 from scientiagraph.gold.abductive import export_abductive_markdown, seed_bloco1_candidate_hypotheses
 from scientiagraph.gold.analytics import (
     compute_author_trajectories,
@@ -106,7 +107,7 @@ def run_sprint1_pipeline(
 
         result = {
             "run_id": run_id,
-            "db_path": str(db_path.resolve()),
+            "db_path": str(db_path.resolve()) if isinstance(db_path, Path) else "postgresql://***",
             "source_folders": [str(p.resolve()) for p in source_folders],
             "bronze": all_bronze_summaries,
             "compatibility": [
@@ -173,7 +174,7 @@ def run_sprint2_pipeline(
 
         summary = {
             "run_id": run_id,
-            "db_path": str(db_path.resolve()),
+            "db_path": str(db_path.resolve()) if isinstance(db_path, Path) else "postgresql://***",
             "authors": aut_res,
             "institutions": ins_res,
             "keywords": kw_res,
@@ -238,7 +239,7 @@ def run_sprint3_gold_pipeline(
 
         summary = {
             "run_id": run_id,
-            "db_path": str(db_path.resolve()),
+            "db_path": str(db_path.resolve()) if isinstance(db_path, Path) else "postgresql://***",
             "esquema_id": esquema_id,
             "filtros": {
                 "only_orcid_confirmed": only_orcid_confirmed,
@@ -436,6 +437,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     p_pdf.add_argument("--pdf-docs-dir", default="docs/pdf")
     p_pdf.add_argument("--scheme", default="bienal_2016_2025")
 
+    p_m2p = sub.add_parser("migrate-sqlite-to-postgres", help="Migra banco SQLite local para PostgreSQL (Supabase/Neon)")
+    p_m2p.add_argument("--sqlite", default="data/scientiagraph.db")
+    p_m2p.add_argument("--pg-url", required=True, help="Connection string postgresql://...")
+    p_m2p.add_argument("--skip-bronze-raw", action="store_true", help="Omitir bronze_registro_bruto para economizar espaço na nuvem")
+
+    p_p2s = sub.add_parser("export-postgres-to-sqlite", help="Congela snapshot do PostgreSQL em nuvem para SQLite local (Bloco VI)")
+    p_p2s.add_argument("--pg-url", required=True, help="Connection string postgresql://...")
+    p_p2s.add_argument("--sqlite-out", default="data/scientiagraph_snapshot_cloud.db")
+    p_p2s.add_argument("--skip-bronze-raw", action="store_true")
+
     args = parser.parse_args(argv)
     if args.command == "ingest-validate":
         res = run_sprint1_pipeline(
@@ -608,6 +619,26 @@ def main(argv: Optional[list[str]] = None) -> int:
             Path(args.pdf_docs_dir),
         )
         print(json.dumps({"total_pdfs": len(exported), "arquivos": exported}, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "migrate-sqlite-to-postgres":
+        res = migrate_sqlite_to_postgres(
+            Path(args.sqlite),
+            args.pg_url,
+            include_bronze_raw=not args.skip_bronze_raw,
+            progress_cb=lambda tbl, n: print(f"  [migração] {tbl}: {n} linhas", file=sys.stderr),
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "export-postgres-to-sqlite":
+        res = export_postgres_to_sqlite(
+            args.pg_url,
+            Path(args.sqlite_out),
+            include_bronze_raw=not args.skip_bronze_raw,
+            progress_cb=lambda tbl, n: print(f"  [snapshot] {tbl}: {n} linhas", file=sys.stderr),
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0
 
     return 1

@@ -927,7 +927,7 @@ def render_thematic_curation(conn: sqlite3.Connection) -> None:
             LEFT JOIN categoria_tematica c ON c.cat_id = t.cat_id
             LEFT JOIN palavra_chave k ON k.termo_aut_id = t.termo_aut_id
             WHERE t.termo_normalizado LIKE ?
-            GROUP BY t.termo_aut_id
+            GROUP BY t.termo_aut_id, c.rotulo
             ORDER BY freq_ocorrencias DESC, t.termo_normalizado
             LIMIT 100
             """,

@@ -67,7 +67,8 @@ def export_openrefine_tables(conn: sqlite3.Connection, output_dir: Path) -> dict
     art_rows = conn.execute(
         """
         SELECT a.art_id, p.sigla AS periodico, a.id_editorial_principal, a.ano,
-               a.data_publicacao, a.secao_original, r.elegibilidade_status,
+               a.data_publicacao, a.secao_original,
+               MIN(r.elegibilidade_status) AS elegibilidade_status,
                a.elegivel_flag, a.em_dossie, a.tipo_documental,
                a.titulo_original, a.titulo_normalizado, a.titulo_en,
                a.doi_original, a.doi_normalizado, a.idioma_original, a.idioma_iso639_1,
@@ -76,7 +77,7 @@ def export_openrefine_tables(conn: sqlite3.Connection, output_dir: Path) -> dict
         FROM artigo a
         JOIN periodico p ON p.per_id = a.per_id
         LEFT JOIN registro_editorial_original r ON r.art_id = a.art_id
-        GROUP BY a.art_id
+        GROUP BY a.art_id, p.sigla
         ORDER BY p.sigla, a.ano, a.id_editorial_principal
         """
     ).fetchall()

@@ -1,27 +1,51 @@
-"""Gerenciamento de conexão SQLite, inicialização idempotente do DDL e registros de governança."""
+"""Gerenciamento de conexão Dual Backend (SQLite + PostgreSQL/Supabase), DDL idempotente e governança."""
 
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from scientiagraph import __version__
 from scientiagraph.config import AppConfig
+from scientiagraph.db.backend import (
+    PostgresCompatConnection,
+    connect_postgres,
+    is_postgres_url,
+    table_exists,
+)
 
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
+SCHEMA_POSTGRES_PATH = Path(__file__).with_name("schema_postgres.sql")
 
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def connect_db(db_path: Path | str) -> sqlite3.Connection:
-    p = Path(db_path)
+def resolve_db_target(db_target: Path | str | None = None) -> Path | str:
+    """Resolve o alvo de banco priorizando argumento explícito ou variável `SCIENTIAGRAPH_DATABASE_URL`."""
+    if db_target is not None:
+        s = str(db_target).strip()
+        if is_postgres_url(s):
+            return s
+        return Path(s)
+    env_pg = os.environ.get("SCIENTIAGRAPH_DATABASE_URL", "").strip()
+    if is_postgres_url(env_pg):
+        return env_pg
+    return Path(os.environ.get("SCIENTIAGRAPH_DB", "data/scientiagraph.db"))
+
+
+def connect_db(db_path: Path | str | None = None) -> sqlite3.Connection | PostgresCompatConnection:
+    target = resolve_db_target(db_path)
+    if is_postgres_url(target):
+        return connect_postgres(str(target))
+    p = Path(target)
     p.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(p))
     conn.row_factory = sqlite3.Row
@@ -30,11 +54,15 @@ def connect_db(db_path: Path | str) -> sqlite3.Connection:
     return conn
 
 
-def init_db(conn: sqlite3.Connection, config: Optional[AppConfig] = None) -> None:
-    """Inicializa todas as tabelas do esquema físico de forma idempotente."""
-    ddl = SCHEMA_PATH.read_text(encoding="utf-8")
-    conn.executescript(ddl)
-    conn.execute("PRAGMA foreign_keys = ON;")
+def init_db(conn: Any, config: Optional[AppConfig] = None) -> None:
+    """Inicializa todas as tabelas do esquema físico de forma idempotente (SQLite ou PostgreSQL)."""
+    if getattr(conn, "backend_name", "sqlite") == "postgres":
+        ddl = SCHEMA_POSTGRES_PATH.read_text(encoding="utf-8")
+        conn.executescript(ddl)
+    else:
+        ddl = SCHEMA_PATH.read_text(encoding="utf-8")
+        conn.executescript(ddl)
+        conn.execute("PRAGMA foreign_keys = ON;")
     if config is not None:
         seed_reference_tables(conn, config)
     conn.commit()

@@ -356,7 +356,7 @@ def render_networks_and_matrices(conn: sqlite3.Connection) -> None:
                 JOIN periodico po ON po.per_id = m.per_origem_id
                 JOIN periodico pd ON pd.per_id = m.per_destino_id
                 WHERE m.esquema_id = ? AND m.periodo_origem = ? AND m.periodo_destino = ?
-                GROUP BY m.per_origem_id, m.per_destino_id
+                GROUP BY m.per_origem_id, m.per_destino_id, po.sigla, pd.sigla
                 ORDER BY autores_distintos DESC
                 LIMIT 30
                 """,
@@ -379,8 +379,8 @@ def render_networks_and_matrices(conn: sqlite3.Connection) -> None:
                 """
                 SELECT pa.sigla AS periodico_a, pb.sigla AS periodico_b,
                        j.n_a, j.n_b, j.intersecao, j.uniao,
-                       ROUND(j.jaccard * 100.0, 2) AS jaccard_pct,
-                       ROUND(COALESCE(j.coeficiente_sobreposicao, 0) * 100.0, 2) AS sobreposicao_pct
+                       ROUND(CAST(j.jaccard * 100.0 AS NUMERIC), 2) AS jaccard_pct,
+                       ROUND(CAST(COALESCE(j.coeficiente_sobreposicao, 0) * 100.0 AS NUMERIC), 2) AS sobreposicao_pct
                 FROM gold_jaccard j
                 JOIN periodico pa ON pa.per_id = j.per_a_id
                 JOIN periodico pb ON pb.per_id = j.per_b_id
