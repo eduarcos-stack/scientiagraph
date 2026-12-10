@@ -201,8 +201,34 @@ class PostgresCompatConnection:
         pg_sql = translate_sql_for_postgres(sql, has_params=True)
         if pg_sql is None:
             return _DualCursor(None, noop=True)
+        rows = [tuple(p) for p in seq_of_params]
         cur = self._raw.cursor()
-        cur.executemany(pg_sql, [tuple(p) for p in seq_of_params])
+        if not rows:
+            return _DualCursor(cur)
+
+        # Otimização de rede (nuvem/WAN): transforma `INSERT INTO ... VALUES (%s, ...) [ON CONFLICT ...]`
+        # em INSERT multi-linha de até 300 registros por round-trip (~50x mais rápido no pg8000 sobre Supabase).
+        m_ins = re.match(
+            r"^(INSERT\s+INTO\s+.+?\bVALUES\s*)\(([^()]+)\)(\s*(?:ON\s+CONFLICT\b[\s\S]*)?);?\s*$",
+            pg_sql.strip(),
+            flags=re.IGNORECASE,
+        )
+        if m_ins and len(rows) > 1:
+            prefix, placeholders, suffix = m_ins.group(1), m_ins.group(2).strip(), m_ins.group(3)
+            n_ph = placeholders.count("%s")
+            if n_ph > 0 and all(len(r) == n_ph for r in rows):
+                chunk_size = 300
+                row_tpl = f"({placeholders})"
+                for start in range(0, len(rows), chunk_size):
+                    chunk = rows[start : start + chunk_size]
+                    batch_sql = f"{prefix}{', '.join([row_tpl] * len(chunk))}{suffix}"
+                    flat_params: list[Any] = []
+                    for r in chunk:
+                        flat_params.extend(r)
+                    cur.execute(batch_sql, tuple(flat_params))
+                return _DualCursor(cur)
+
+        cur.executemany(pg_sql, rows)
         return _DualCursor(cur)
 
     def executescript(self, script_sql: str) -> None:

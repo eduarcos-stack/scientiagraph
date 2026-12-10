@@ -151,7 +151,7 @@ def main() -> None:
         elif selected == PAGES[6]:
             render_temporal_config(conn, db_target)
         elif selected == PAGES[7]:
-            render_networks_and_matrices(conn)
+            render_networks_and_matrices(conn, db_target)
         elif selected == PAGES[8]:
             render_decision_history(conn)
         elif selected == PAGES[9]:

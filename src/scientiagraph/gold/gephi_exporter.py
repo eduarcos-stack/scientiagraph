@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import csv
+import math
 import sqlite3
 import xml.etree.ElementTree as ET
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +14,8 @@ import networkx as nx
 import pandas as pd
 
 from scientiagraph.db.connection import utc_now_iso
+from scientiagraph.gold.movements import ensure_fixed_node_layout
+from scientiagraph.gold.presence import distinct_articles_by_journal_period, load_periodization_scheme
 
 
 GEXF_NS = "http://www.gexf.net/1.2draft"
@@ -248,12 +252,12 @@ def export_gold_products(
             }
         )
 
-    # 2. Tabela de Presença (CSV + Parquet)
-    pres_df = pd.read_sql_query(
+    # 2. Tabela de Presença (CSV + Parquet) — consulta portável SQLite/PostgreSQL
+    pres_rows = conn.execute(
         """
-        SELECT gp.entidade_id AS idAutor, au.nome_canonico AS nomeAutor,
-               au.desambiguacao_metodo, p.per_id, p.sigla AS periodicoSigla,
-               p.titulo AS periodicoTitulo, gp.periodo_codigo AS periodo,
+        SELECT gp.entidade_id AS "idAutor", au.nome_canonico AS "nomeAutor",
+               au.desambiguacao_metodo, p.per_id, p.sigla AS "periodicoSigla",
+               p.titulo AS "periodicoTitulo", gp.periodo_codigo AS periodo,
                gp.n_artigos, gp.n_ocorrencias
         FROM gold_presenca gp
         JOIN periodico p ON p.per_id = gp.per_id
@@ -261,22 +265,26 @@ def export_gold_products(
         WHERE gp.esquema_id = ? AND gp.entidade_tipo = 'autor'
         ORDER BY gp.periodo_codigo, p.per_id, gp.entidade_id
         """,
-        conn,
-        params=(esquema_id,),
-    )
+        (esquema_id,),
+    ).fetchall()
+    pres_cols = [
+        "idAutor", "nomeAutor", "desambiguacao_metodo", "per_id",
+        "periodicoSigla", "periodicoTitulo", "periodo", "n_artigos", "n_ocorrencias",
+    ]
+    pres_df = pd.DataFrame([dict(r) for r in pres_rows], columns=pres_cols)
     pres_csv = tables_dir / "presenca_autores_periodico_periodo.csv"
     pres_pq = parquet_dir / "gold_presenca.parquet"
     pres_df.to_csv(pres_csv, index=False, encoding="utf-8-sig")
     pres_df.to_parquet(pres_pq, index=False)
 
     # 3. Tabela de Movimentações Individuais (formato da figura ilustrativa + ehCirculacaoNova)
-    mov_df = pd.read_sql_query(
+    mov_rows = conn.execute(
         """
-        SELECT gm.entidade_id AS idAutor, au.nome_canonico AS nomeAutor,
-               gm.periodo_origem AS periodoOrigem, gm.periodo_destino AS periodoDestino,
-               po.titulo AS periodicoOrigem, pd.titulo AS periodicoDestino,
-               po.sigla AS siglaOrigem, pd.sigla AS siglaDestino,
-               gm.eh_circulacao_nova AS ehCirculacaoNova
+        SELECT gm.entidade_id AS "idAutor", au.nome_canonico AS "nomeAutor",
+               gm.periodo_origem AS "periodoOrigem", gm.periodo_destino AS "periodoDestino",
+               po.titulo AS "periodicoOrigem", pd.titulo AS "periodicoDestino",
+               po.sigla AS "siglaOrigem", pd.sigla AS "siglaDestino",
+               gm.eh_circulacao_nova AS "ehCirculacaoNova"
         FROM gold_movimentacao gm
         JOIN autor au ON au.aut_id = gm.entidade_id
         JOIN periodico po ON po.per_id = gm.per_origem_id
@@ -284,9 +292,13 @@ def export_gold_products(
         WHERE gm.esquema_id = ? AND gm.entidade_tipo = 'autor'
         ORDER BY gm.periodo_origem, gm.periodo_destino, po.per_id, pd.per_id, gm.entidade_id
         """,
-        conn,
-        params=(esquema_id,),
-    )
+        (esquema_id,),
+    ).fetchall()
+    mov_cols = [
+        "idAutor", "nomeAutor", "periodoOrigem", "periodoDestino",
+        "periodicoOrigem", "periodicoDestino", "siglaOrigem", "siglaDestino", "ehCirculacaoNova",
+    ]
+    mov_df = pd.DataFrame([dict(r) for r in mov_rows], columns=mov_cols)
     mov_csv = tables_dir / "movimentacoes_autores.csv"
     mov_pq = parquet_dir / "gold_movimentacao.parquet"
     mov_df.to_csv(mov_csv, index=False, encoding="utf-8-sig")
@@ -334,3 +346,194 @@ def export_gold_products(
             "jaccard": str(jac_pq.resolve()),
         },
     }
+
+
+def export_gold_products_from_db(
+    conn: Any,
+    esquema_id: str,
+    output_dir: Path,
+) -> dict[str, Any]:
+    """Reconstrói e exporta todos os artefatos Gold + Gephi diretamente das tabelas persistidas no banco.
+
+    Ideal para ambientes em nuvem (Streamlit Cloud + Supabase PostgreSQL), onde as tabelas `gold_*`
+    já estão materializadas no banco mas o disco efêmero ainda não contém `data/gold/<esquema_id>/`.
+    """
+    n_mov = conn.execute(
+        "SELECT COUNT(*) FROM gold_movimentacao WHERE esquema_id = ? AND entidade_tipo = 'autor'",
+        (esquema_id,),
+    ).fetchone()[0]
+    n_jac = conn.execute(
+        "SELECT COUNT(*) FROM gold_jaccard WHERE esquema_id = ? AND entidade_tipo = 'autor'",
+        (esquema_id,),
+    ).fetchone()[0]
+    if n_mov == 0 and n_jac == 0:
+        raise ValueError(
+            f"As tabelas Gold ainda não foram calculadas no banco para o esquema '{esquema_id}'. "
+            "Execute a Camada Gold na Tela 7."
+        )
+
+    scheme = load_periodization_scheme(conn, esquema_id)
+    period_codes = [p.code for p in scheme.periods]
+    period_labels = {p.code: p.label for p in scheme.periods}
+    transitions = [(period_codes[i], period_codes[i + 1]) for i in range(len(period_codes) - 1)]
+
+    art_counts = distinct_articles_by_journal_period(conn, scheme)
+    coords = ensure_fixed_node_layout(conn, scheme)
+
+    journals = conn.execute(
+        """
+        SELECT per_id, sigla, titulo, qualis_2017_2020, qualis_2021_2024, in_strict_6_subset
+        FROM periodico
+        WHERE in_corpus_17 = 1
+        ORDER BY per_id
+        """
+    ).fetchall()
+
+    edge_rows = conn.execute(
+        """
+        SELECT periodo_origem, periodo_destino, per_origem_id, per_destino_id,
+               COUNT(*) AS peso_autores,
+               SUM(CASE WHEN eh_circulacao_nova = 1 THEN 1 ELSE 0 END) AS peso_circulacao_nova
+        FROM gold_movimentacao
+        WHERE esquema_id = ? AND entidade_tipo = 'autor'
+        GROUP BY periodo_origem, periodo_destino, per_origem_id, per_destino_id
+        """,
+        (esquema_id,),
+    ).fetchall()
+
+    edges_agg: dict[tuple[str, str], dict[tuple[str, str], dict[str, int]]] = {
+        tr: {} for tr in transitions
+    }
+    for r in edge_rows:
+        tr = (r["periodo_origem"], r["periodo_destino"])
+        if tr not in edges_agg:
+            continue
+        w = int(r["peso_autores"])
+        nova = int(r["peso_circulacao_nova"] or 0)
+        edges_agg[tr][(r["per_origem_id"], r["per_destino_id"])] = {
+            "peso_autores": w,
+            "peso_circulacao_nova": nova,
+            "peso_recorrente": max(0, w - nova),
+        }
+
+    global_max_node_articles = 0
+    transition_payloads: list[dict[str, Any]] = []
+    for p_orig, p_dest in transitions:
+        node_list = []
+        for j in journals:
+            pid = j["per_id"]
+            n_orig = art_counts.get((pid, p_orig), 0)
+            n_dest = art_counts.get((pid, p_dest), 0)
+            n_both = n_orig + n_dest
+            global_max_node_articles = max(global_max_node_articles, n_both)
+            x, y = coords[pid]
+            node_list.append(
+                {
+                    "per_id": pid,
+                    "sigla": j["sigla"],
+                    "titulo": j["titulo"],
+                    "qualis_2017_2020": j["qualis_2017_2020"],
+                    "qualis_2021_2024": j["qualis_2021_2024"],
+                    "in_strict_6_subset": bool(j["in_strict_6_subset"]),
+                    "n_artigos_origem": n_orig,
+                    "n_artigos_destino": n_dest,
+                    "n_artigos_dois_periodos": n_both,
+                    "x": x,
+                    "y": y,
+                }
+            )
+
+        tr_edges = edges_agg[(p_orig, p_dest)]
+        out_total: dict[str, int] = defaultdict(int)
+        in_total: dict[str, int] = defaultdict(int)
+        for (per_o, per_d), stats in tr_edges.items():
+            w = stats["peso_autores"]
+            out_total[per_o] += w
+            in_total[per_d] += w
+        total_in_all = sum(in_total.values())
+
+        edge_list = []
+        for (per_o, per_d), stats in sorted(tr_edges.items()):
+            obs = stats["peso_autores"]
+            denom_in = total_in_all - in_total[per_o]
+            expected = (out_total[per_o] * in_total[per_d] / denom_in) if denom_in > 0 else 0.0
+            ratio = (obs / expected) if expected > 0 else None
+            edge_list.append(
+                {
+                    "source": per_o,
+                    "target": per_d,
+                    "peso_autores": obs,
+                    "peso_circulacao_nova": stats["peso_circulacao_nova"],
+                    "peso_recorrente": stats["peso_recorrente"],
+                    "esperado_acaso": round(expected, 4),
+                    "razao_obs_esp": round(ratio, 4) if ratio is not None else None,
+                }
+            )
+
+        transition_payloads.append(
+            {
+                "periodo_origem": p_orig,
+                "periodo_destino": p_dest,
+                "label_origem": period_labels[p_orig],
+                "label_destino": period_labels[p_dest],
+                "transicao_codigo": f"{p_orig}_{p_dest}",
+                "total_movimentacoes_autores": sum(e["peso_autores"] for e in edge_list),
+                "total_circulacao_nova": sum(e["peso_circulacao_nova"] for e in edge_list),
+                "total_arestas": len(edge_list),
+                "nodes": node_list,
+                "edges": edge_list,
+            }
+        )
+
+    min_size, max_size = 12.0, 55.0
+    sqrt_max = math.sqrt(max(1, global_max_node_articles))
+    for tr in transition_payloads:
+        for nd in tr["nodes"]:
+            n_art = nd["n_artigos_dois_periodos"]
+            if n_art <= 0:
+                nd["viz_size"] = round(min_size * 0.75, 2)
+            else:
+                nd["viz_size"] = round(min_size + (max_size - min_size) * (math.sqrt(n_art) / sqrt_max), 2)
+
+    jac_rows = conn.execute(
+        """
+        SELECT j.per_a_id, pa.sigla AS sigla_a, pa.titulo AS titulo_a,
+               j.per_b_id, pb.sigla AS sigla_b, pb.titulo AS titulo_b,
+               j.n_a, j.n_b, j.intersecao, j.uniao,
+               j.jaccard, j.coeficiente_sobreposicao, j.periodo_escopo
+        FROM gold_jaccard j
+        JOIN periodico pa ON pa.per_id = j.per_a_id
+        JOIN periodico pb ON pb.per_id = j.per_b_id
+        WHERE j.esquema_id = ? AND j.entidade_tipo = 'autor'
+        ORDER BY j.per_a_id, j.per_b_id
+        """,
+        (esquema_id,),
+    ).fetchall()
+    jac_pairs = [
+        {
+            "per_a_id": r["per_a_id"],
+            "sigla_a": r["sigla_a"],
+            "titulo_a": r["titulo_a"],
+            "per_b_id": r["per_b_id"],
+            "sigla_b": r["sigla_b"],
+            "titulo_b": r["titulo_b"],
+            "n_a": int(r["n_a"]),
+            "n_b": int(r["n_b"]),
+            "intersecao": int(r["intersecao"]),
+            "uniao": int(r["uniao"]),
+            "jaccard": round(float(r["jaccard"]), 6),
+            "jaccard_pct": round(float(r["jaccard"]) * 100.0, 2),
+            "coeficiente_sobreposicao": round(float(r["coeficiente_sobreposicao"] or 0.0), 6),
+            "periodo_escopo": r["periodo_escopo"],
+        }
+        for r in jac_rows
+    ]
+    journals_order = [{"per_id": j["per_id"], "sigla": j["sigla"], "titulo": j["titulo"]} for j in journals]
+
+    return export_gold_products(
+        conn,
+        esquema_id,
+        {"transitions": transition_payloads},
+        {"pairs": jac_pairs, "journals_order": journals_order},
+        output_dir,
+    )

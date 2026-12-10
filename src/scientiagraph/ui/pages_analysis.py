@@ -24,10 +24,12 @@ from scientiagraph.db.connection import utc_now_iso
 from scientiagraph.gold.abductive import (
     AbductiveHypothesisInput,
     EmpiricalEvidenceItem,
+    build_abductive_markdown,
     export_abductive_markdown,
     list_abductive_hypotheses,
     save_abductive_hypothesis,
 )
+from scientiagraph.gold.gephi_exporter import export_gold_products_from_db
 from scientiagraph.gold.presence import load_periodization_scheme
 from scientiagraph.silver.curation import (
     export_sprint1_human_review_package,
@@ -313,7 +315,38 @@ def render_temporal_config(conn: sqlite3.Connection, db_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def render_networks_and_matrices(conn: sqlite3.Connection) -> None:
+def _load_sprint5_analytics(conn: Any, esquema_id: str) -> tuple[dict[str, Any] | None, str]:
+    """Carrega relatório Sprint 5 priorizando disco local e fazendo fallback para `execucao_pipeline.summary_json` no banco."""
+    report_json = Path("data/reports") / f"sprint5_analytics_{esquema_id}.json"
+    if report_json.exists():
+        try:
+            data = json.loads(report_json.read_text(encoding="utf-8"))
+            if "trajetorias_e_indicadores" in data:
+                return data, f"`{report_json}`"
+        except Exception:
+            pass
+
+    row = conn.execute(
+        """
+        SELECT run_id, summary_json
+        FROM execucao_pipeline
+        WHERE notes = ? AND status = 'completed' AND summary_json IS NOT NULL
+        ORDER BY started_at DESC
+        LIMIT 1
+        """,
+        (f"analytics_s5:{esquema_id}",),
+    ).fetchone()
+    if row and row["summary_json"]:
+        try:
+            data = json.loads(row["summary_json"])
+            if "trajetorias_e_indicadores" in data:
+                return data, f"banco de dados (`execucao_pipeline` · `{row['run_id']}`)"
+        except Exception:
+            pass
+    return None, ""
+
+
+def render_networks_and_matrices(conn: sqlite3.Connection, db_target: Path | str | None = None) -> None:
     st.header("8. Visualizações de Redes, Matrizes e Interpretação Abdutiva")
 
     schemes = _list_schemes(conn)
@@ -394,14 +427,29 @@ def render_networks_and_matrices(conn: sqlite3.Connection) -> None:
             st.dataframe(pd.DataFrame([dict(r) for r in j_rows]), width="stretch", hide_index=True)
 
     with tab_comp:
-        report_json = Path("data/reports") / f"sprint5_analytics_{sel_scheme}.json"
-        if not report_json.exists():
+        data_s5, src_label = _load_sprint5_analytics(conn, sel_scheme)
+        if data_s5 is None:
             st.info(
-                f"Arquivo `{report_json}` ainda não encontrado. Execute as Análises Complementares (Sprint 5) na Tela 7."
+                f"As Análises Complementares + Modelo Nulo (Sprint 5) para `{sel_scheme}` ainda não estão em cache "
+                "nesta sessão/banco. Clique abaixo para calcular diretamente do banco (ou ajuste parâmetros na Tela 7)."
             )
+            if db_target is not None and st.button(
+                f"Calcular Análises Complementares + Modelo Nulo agora (`{sel_scheme}`)",
+                type="primary",
+                key="btn_calc_s5_tab8",
+            ):
+                with st.spinner("Calculando trajetórias, endogenia, coautoria, sensibilidade e modelo nulo (200 permutações)..."):
+                    run_sprint5_analytics_pipeline(
+                        db_path=db_target,
+                        report_dir=Path("data/reports"),
+                        esquema_id=sel_scheme,
+                        n_permutations=200,
+                        seed=42,
+                    )
+                st.success("Análises complementares calculadas e salvas no banco!")
+                st.rerun()
         else:
-            data_s5 = json.loads(report_json.read_text(encoding="utf-8"))
-            st.caption(f"Carregado de `{report_json}` (run_id: `{data_s5.get('run_id')}`)")
+            st.caption(f"Carregado de {src_label} (run_id: `{data_s5.get('run_id')}`)")
 
             # Trajetórias por transição
             tr_df = pd.DataFrame(data_s5["trajetorias_e_indicadores"]["trajetorias_por_transicao"])
@@ -479,7 +527,7 @@ def render_networks_and_matrices(conn: sqlite3.Connection) -> None:
             h_conc = st.text_area("Hipóteses concorrentes (uma por linha)")
             h_test = st.text_area("Testes complementares necessários (um por linha)")
             h_st = st.selectbox("Status", ["em_avaliacao", "corroborada", "refutada", "inconclusiva"])
-            h_aut = st.text_input("Autor", value="pesquisador")
+            h_aut = st.text_input("Autor", value=st.session_state.get("sg_reviewer", "pesquisador"))
             if st.form_submit_button("Salvar hipótese abdutiva", type="primary"):
                 try:
                     item = AbductiveHypothesisInput(
@@ -546,7 +594,7 @@ def render_decision_history(conn: sqlite3.Connection) -> None:
                     ),
                 )
                 just_r = st.text_input("Justificativa da reversão", value="")
-                resp_r = st.text_input("Responsável pela reversão", value="pesquisador")
+                resp_r = st.text_input("Responsável pela reversão", value=st.session_state.get("sg_reviewer", "pesquisador"))
                 if st.form_submit_button("Reverter decisão selecionada"):
                     if not just_r.strip():
                         st.error("Informe uma justificativa para a reversão.")
@@ -624,7 +672,17 @@ def render_exports_and_reports(conn: sqlite3.Connection) -> None:
     with col2:
         st.subheader("Pacotes Gephi, Revisão Humana e Relatórios")
         gold_scheme_dir = Path("data/gold") / sel_scheme
-        if gold_scheme_dir.exists():
+        n_mov_db = conn.execute(
+            "SELECT COUNT(*) FROM gold_movimentacao WHERE esquema_id = ? AND entidade_tipo = 'autor'",
+            (sel_scheme,),
+        ).fetchone()[0]
+        n_jac_db = conn.execute(
+            "SELECT COUNT(*) FROM gold_jaccard WHERE esquema_id = ? AND entidade_tipo = 'autor'",
+            (sel_scheme,),
+        ).fetchone()[0]
+        has_gold_files = gold_scheme_dir.exists() and any(fp.is_file() for fp in gold_scheme_dir.rglob("*"))
+
+        if has_gold_files:
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
                 for fp in sorted(gold_scheme_dir.rglob("*")):
@@ -635,9 +693,32 @@ def render_exports_and_reports(conn: sqlite3.Connection) -> None:
                 data=buf.getvalue(),
                 file_name=f"scientiagraph_gold_gephi_{sel_scheme}.zip",
                 mime="application/zip",
+                type="primary",
             )
+            if n_mov_db > 0 or n_jac_db > 0:
+                if st.button(f"Atualizar arquivos Gephi/CSV/Parquet de `{sel_scheme}` a partir do banco", key="btn_refresh_gold_zip"):
+                    with st.spinner(f"Exportando GEXF/GraphML/CSV/Parquet de `{sel_scheme}` a partir do banco..."):
+                        export_gold_products_from_db(conn, sel_scheme, Path("data/gold"))
+                    st.success("Pacote Gold + Gephi atualizado a partir do banco!")
+                    st.rerun()
+        elif n_mov_db > 0 or n_jac_db > 0:
+            st.success(
+                f"Camada Gold já disponível no banco para `{sel_scheme}` "
+                f"({n_mov_db:,} movimentações · {n_jac_db:,} células Jaccard)."
+            )
+            if st.button(
+                f"Gerar Pacote Gold + Gephi (`{sel_scheme}.zip`) a partir do banco",
+                type="primary",
+                key="btn_materialize_gold_zip",
+            ):
+                with st.spinner(f"Exportando redes GEXF/GraphML, CSVs e Parquet de `{sel_scheme}` do banco..."):
+                    export_gold_products_from_db(conn, sel_scheme, Path("data/gold"))
+                st.success(f"Pacote Gold + Gephi de `{sel_scheme}` gerado com sucesso!")
+                st.rerun()
         else:
-            st.info(f"Diretório `{gold_scheme_dir}` ainda não existe. Execute a Camada Gold na Tela 7.")
+            st.info(
+                f"A Camada Gold ainda não foi calculada no banco para `{sel_scheme}`. Execute a Camada Gold na Tela 7."
+            )
 
         if st.button("Regerar Pacote de Revisão Humana (XLSX) + CSVs OpenRefine"):
             export_sprint1_human_review_package(conn, Path("data/revisao_humana"))
@@ -683,9 +764,9 @@ def render_exports_and_reports(conn: sqlite3.Connection) -> None:
             mime="application/pdf",
         )
 
-        abd_path = Path("data/reports/quadro_abdutivo.md")
-        if abd_path.exists():
-            abd_md_txt = abd_path.read_text(encoding="utf-8")
+        abd_items = list_abductive_hypotheses(conn)
+        if abd_items:
+            abd_md_txt = build_abductive_markdown(conn)
             abd_pdf = markdown_to_pdf_bytes(abd_md_txt, title="Quadro de Interpretação Abdutiva")
             c_amd, c_apdf = st.columns(2)
             c_amd.download_button(

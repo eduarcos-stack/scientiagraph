@@ -339,7 +339,7 @@ def run_sprint5_analytics_pipeline(
         (report_dir / f"sprint5_analytics_{esquema_id}.json").write_text(
             json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
         )
-        finish_run(conn, run_id, status="completed", summary={"run_id": run_id, "esquema_id": esquema_id})
+        finish_run(conn, run_id, status="completed", summary=summary)
         return summary
     except Exception as exc:
         finish_run(conn, run_id, status="failed", notes=str(exc))

@@ -201,7 +201,7 @@ def seed_bloco1_candidate_hypotheses(conn: sqlite3.Connection) -> list[str]:
     return [save_abductive_hypothesis(conn, c) for c in candidates]
 
 
-def export_abductive_markdown(conn: sqlite3.Connection, dest: Path) -> Path:
+def build_abductive_markdown(conn: sqlite3.Connection) -> str:
     items = list_abductive_hypotheses(conn)
     lines = ["# Quadro de Interpretação Abdutiva (ScientiaGraph — Etapa 13)\n"]
     for h in items:
@@ -219,6 +219,10 @@ def export_abductive_markdown(conn: sqlite3.Connection, dest: Path) -> Path:
         for tc in h["testes_complementares"]:
             lines.append(f"- {tc}")
         lines.append("\n---\n")
+    return "\n".join(lines)
+
+
+def export_abductive_markdown(conn: sqlite3.Connection, dest: Path) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text("\n".join(lines), encoding="utf-8")
+    dest.write_text(build_abductive_markdown(conn), encoding="utf-8")
     return dest

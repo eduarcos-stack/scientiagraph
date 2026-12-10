@@ -54,11 +54,12 @@ def connect_db(db_path: Path | str | None = None) -> sqlite3.Connection | Postgr
     return conn
 
 
-def init_db(conn: Any, config: Optional[AppConfig] = None) -> None:
+def init_db(conn: Any, config: Optional[AppConfig] = None, *, force_ddl: bool = False) -> None:
     """Inicializa todas as tabelas do esquema físico de forma idempotente (SQLite ou PostgreSQL)."""
     if getattr(conn, "backend_name", "sqlite") == "postgres":
-        ddl = SCHEMA_POSTGRES_PATH.read_text(encoding="utf-8")
-        conn.executescript(ddl)
+        if force_ddl or not (table_exists(conn, "periodico") and table_exists(conn, "cache_reconciliacao_externa")):
+            ddl = SCHEMA_POSTGRES_PATH.read_text(encoding="utf-8")
+            conn.executescript(ddl)
     else:
         ddl = SCHEMA_PATH.read_text(encoding="utf-8")
         conn.executescript(ddl)
