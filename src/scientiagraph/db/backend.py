@@ -286,7 +286,8 @@ def parse_postgres_url_safe(pg_url: str) -> dict[str, Any]:
     user = urllib.parse.unquote(user_raw)
     password = urllib.parse.unquote(pass_raw)
     qs = dict(urllib.parse.parse_qsl(query_str))
-    use_ssl = qs.get("sslmode", "require" if host not in ("localhost", "127.0.0.1") else "disable") != "disable"
+    sslmode = qs.get("sslmode", "require" if host not in ("localhost", "127.0.0.1") else "disable").lower()
+    use_ssl = sslmode != "disable"
 
     return {
         "user": user,
@@ -295,6 +296,7 @@ def parse_postgres_url_safe(pg_url: str) -> dict[str, Any]:
         "port": port,
         "database": dbname or "postgres",
         "ssl": use_ssl,
+        "sslmode": sslmode,
     }
 
 
@@ -319,12 +321,18 @@ def connect_postgres(pg_url: str) -> PostgresCompatConnection:
     except Exception as exc:
         psycopg_err = exc
 
-    # 2. Fallback 100% Python puro (pg8000) — imune a bloqueios de DLL do Windows Application Control
+    # 2. Fallback 100% Python puro (pg8000) — imune a bloqueios de DLL e compatível com Python 3.14
     try:
         import pg8000.dbapi as pg8000
 
         pg8000.paramstyle = "format"
-        ssl_ctx = ssl.create_default_context() if cfg["ssl"] else None
+        ssl_ctx = None
+        if cfg["ssl"]:
+            ssl_ctx = ssl.create_default_context()
+            # No PostgreSQL/libpq, `sslmode=require` exige criptografia TLS sem exigir CA privado do pooler Supabase
+            if cfg.get("sslmode", "require") in ("require", "prefer", "allow"):
+                ssl_ctx.check_hostname = False
+                ssl_ctx.verify_mode = ssl.CERT_NONE
         raw = pg8000.connect(
             user=cfg["user"],
             password=cfg["password"],
