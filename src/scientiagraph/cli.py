@@ -14,8 +14,22 @@ from scientiagraph.bronze.scanner import scan_folder
 from scientiagraph.config import load_config
 from scientiagraph.contracts import ScanRequest
 from scientiagraph.db.connection import connect_db, finish_run, init_db, start_run
+from scientiagraph.silver.author_disambiguator import run_author_disambiguation
+from scientiagraph.silver.curation import (
+    export_sprint1_human_review_package,
+    record_methodological_decision,
+)
 from scientiagraph.silver.deduplicator import detect_bibliographic_duplicates
 from scientiagraph.silver.loader import load_to_silver
+from scientiagraph.silver.normalizers import (
+    normalize_institutions_deterministic,
+    normalize_keywords_deterministic,
+)
+from scientiagraph.silver.openrefine_bridge import (
+    export_openrefine_tables,
+    import_openrefine_history,
+    import_openrefine_institutions_csv,
+)
 from scientiagraph.silver.parser import parse_principal_workbook
 from scientiagraph.silver.validators import run_deterministic_validation
 
@@ -111,19 +125,87 @@ def run_sprint1_pipeline(
         conn.close()
 
 
+def run_sprint2_pipeline(
+    db_path: Path,
+    review_dir: Path,
+    openrefine_dir: Path,
+    report_dir: Path,
+    config_dir: Optional[Path] = None,
+) -> dict:
+    """Executa o pipeline determinístico do Sprint 2 (autores, instituições, termos, revisão e OpenRefine)."""
+    config = load_config(config_dir)
+    conn = connect_db(db_path)
+    init_db(conn, config)
+    run_id = start_run(conn, stage="disambiguate", config_hash=config.config_hash)
+
+    try:
+        aut_res = run_author_disambiguation(conn, run_id)
+        ins_res = normalize_institutions_deterministic(conn, run_id)
+        kw_res = normalize_keywords_deterministic(conn, run_id)
+        review_pkg = export_sprint1_human_review_package(conn, review_dir)
+        or_pkg = export_openrefine_tables(conn, openrefine_dir)
+
+        summary = {
+            "run_id": run_id,
+            "db_path": str(db_path.resolve()),
+            "authors": aut_res,
+            "institutions": ins_res,
+            "keywords": kw_res,
+            "human_review_package": review_pkg,
+            "openrefine_export": or_pkg,
+        }
+        report_dir.mkdir(parents=True, exist_ok=True)
+        (report_dir / "sprint2_resumo.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        finish_run(conn, run_id, status="completed", summary=summary)
+        return summary
+    except Exception as exc:
+        finish_run(conn, run_id, status="failed", notes=str(exc))
+        raise
+    finally:
+        conn.close()
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="scientiagraph",
-        description="ScientiaGraph — Sprint 1: Ingestão Bronze e Validação Determinística Silver",
+        description="ScientiaGraph — Sprints 1 & 2: Ingestão Bronze, Validação, Reconciliação Determinística e OpenRefine",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_run = sub.add_parser("ingest-validate", help="Executa varredura, compatibilidade, carga Bronze/Silver, validação e deduplicação")
+    p_run = sub.add_parser("ingest-validate", help="Sprint 1: varredura, compatibilidade, carga Bronze/Silver, validação e deduplicação")
     p_run.add_argument("--source", action="append", required=True, help="Pasta de entrada (pode ser repetida para múltiplas pastas)")
     p_run.add_argument("--db", default="data/scientiagraph.db", help="Caminho do banco SQLite")
     p_run.add_argument("--reports", default="data/reports", help="Diretório para relatórios JSON")
     p_run.add_argument("--config-dir", default=None, help="Diretório alternativo de arquivos YAML")
     p_run.add_argument("--no-zips", action="store_true", help="Não inspecionar conteúdo interno de pacotes ZIP")
+
+    p_s2 = sub.add_parser("reconcile-deterministic", help="Sprint 2: desambiguação determinística de autores, instituições, termos, pacote de revisão humana e exportação OpenRefine")
+    p_s2.add_argument("--db", default="data/scientiagraph.db", help="Caminho do banco SQLite")
+    p_s2.add_argument("--review-dir", default="data/revisao_humana", help="Diretório do pacote de validação humana")
+    p_s2.add_argument("--openrefine-dir", default="data/openrefine", help="Diretório dos CSVs para OpenRefine")
+    p_s2.add_argument("--reports", default="data/reports", help="Diretório para relatórios JSON")
+    p_s2.add_argument("--config-dir", default=None, help="Diretório alternativo de arquivos YAML")
+
+    p_dec = sub.add_parser("record-decision", help="Registra decisão do pesquisador sobre divergência metodológica")
+    p_dec.add_argument("--db", default="data/scientiagraph.db")
+    p_dec.add_argument("--code", required=True, help="Código da divergência (ex: DIV-M3, DIV-M4)")
+    p_dec.add_argument("--decision", required=True, help="Texto da decisão do pesquisador")
+    p_dec.add_argument("--by", default="pesquisador", help="Responsável pela decisão")
+
+    p_orh = sub.add_parser("import-openrefine-history", help="Importa JSON de histórico de operações do OpenRefine")
+    p_orh.add_argument("--db", default="data/scientiagraph.db")
+    p_orh.add_argument("--project", required=True)
+    p_orh.add_argument("--target", required=True, choices=["autor", "instituicao", "palavra_chave", "categoria"])
+    p_orh.add_argument("--json", required=True)
+    p_orh.add_argument("--by", default="pesquisador")
+    p_orh.add_argument("--notes", default=None)
+
+    p_ori = sub.add_parser("import-openrefine-institutions", help="Importa CSV reconciliado de instituições do OpenRefine")
+    p_ori.add_argument("--db", default="data/scientiagraph.db")
+    p_ori.add_argument("--csv", required=True)
+    p_ori.add_argument("--by", default="pesquisador")
 
     args = parser.parse_args(argv)
     if args.command == "ingest-validate":
@@ -136,6 +218,45 @@ def main(argv: Optional[list[str]] = None) -> int:
         )
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0
+
+    if args.command == "reconcile-deterministic":
+        res = run_sprint2_pipeline(
+            db_path=Path(args.db),
+            review_dir=Path(args.review_dir),
+            openrefine_dir=Path(args.openrefine_dir),
+            report_dir=Path(args.reports),
+            config_dir=Path(args.config_dir) if args.config_dir else None,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "record-decision":
+        conn = connect_db(Path(args.db))
+        try:
+            record_methodological_decision(conn, args.code, args.decision, responsavel=args.by)
+            print(json.dumps({"code": args.code, "status": "decidida_pesquisador", "decision": args.decision}, ensure_ascii=False))
+            return 0
+        finally:
+            conn.close()
+
+    if args.command == "import-openrefine-history":
+        conn = connect_db(Path(args.db))
+        try:
+            res = import_openrefine_history(conn, args.project, args.target, Path(args.json), args.by, args.notes)
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            return 0
+        finally:
+            conn.close()
+
+    if args.command == "import-openrefine-institutions":
+        conn = connect_db(Path(args.db))
+        try:
+            res = import_openrefine_institutions_csv(conn, Path(args.csv), args.by)
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            return 0
+        finally:
+            conn.close()
+
     return 1
 
 
