@@ -35,7 +35,7 @@ def resolve_db_target(db_target: Path | str | None = None) -> Path | str:
         if is_postgres_url(s):
             return s
         return Path(s)
-    env_pg = os.environ.get("SCIENTIAGRAPH_DATABASE_URL", "").strip()
+    env_pg = os.environ.get("SCIENTIAGRAPH_DATABASE_URL", "").strip().strip('"').strip("'").strip()
     if is_postgres_url(env_pg):
         return env_pg
     return Path(os.environ.get("SCIENTIAGRAPH_DB", "data/scientiagraph.db"))

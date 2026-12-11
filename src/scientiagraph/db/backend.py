@@ -274,7 +274,7 @@ def parse_postgres_url_safe(pg_url: str) -> dict[str, Any]:
     """Faz parsing seguro de URL PostgreSQL mesmo quando a senha contém `@`, `:` ou acentos."""
     import urllib.parse
 
-    s = pg_url.strip()
+    s = pg_url.strip().strip('"').strip("'").strip()
     if s.lower().startswith("postgresql://"):
         rest = s[len("postgresql://") :]
     elif s.lower().startswith("postgres://"):
@@ -346,6 +346,15 @@ def connect_postgres(pg_url: str) -> PostgresCompatConnection:
         return PostgresCompatConnection(raw, driver_name="psycopg")
     except Exception as exc:
         psycopg_err = exc
+        msg_low = str(exc).lower()
+        if any(
+            tok in msg_low
+            for tok in ("ecircuitbreaker", "password authentication failed", "too many authentication failures")
+        ):
+            raise RuntimeError(
+                "Falha de autenticação no PostgreSQL/Supabase (verifique a senha em SCIENTIAGRAPH_DATABASE_URL "
+                "sem aspas nem colchetes, ou aguarde o desbloqueio do circuit breaker)."
+            ) from exc
 
     # 2. Fallback 100% Python puro (pg8000) — imune a bloqueios de DLL e compatível com Python 3.14
     try:

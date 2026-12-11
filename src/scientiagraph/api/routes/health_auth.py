@@ -21,6 +21,17 @@ from scientiagraph.api.schemas import HealthResponse, LoginRequest, LoginRespons
 router = APIRouter(tags=["health-auth"])
 
 
+@router.get("/livez")
+def livez() -> dict[str, Any]:
+    """Sonda leve de liveness para Render/Docker (não abre conexão no PostgreSQL)."""
+    return {
+        "status": "ok",
+        "version": __version__,
+        "backend": get_backend_label(),
+        "auth_required": is_auth_required(),
+    }
+
+
 @router.get("/health", response_model=HealthResponse)
 def health(conn: Any = Depends(get_db)) -> HealthResponse:
     row = conn.execute(

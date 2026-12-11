@@ -22,7 +22,7 @@ _SIGNING_SECRET = os.environ.get("SCIENTIAGRAPH_AUTH_SECRET") or secrets.token_h
 
 
 def get_expected_app_password() -> str:
-    return os.environ.get("SCIENTIAGRAPH_APP_PASSWORD", "").strip()
+    return os.environ.get("SCIENTIAGRAPH_APP_PASSWORD", "").strip().strip('"').strip("'").strip()
 
 
 def is_auth_required() -> bool:

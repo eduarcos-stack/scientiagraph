@@ -7,7 +7,7 @@ services:
     dockerfilePath: ./Dockerfile
     plan: free
     region: virginia
-    healthCheckPath: /api/v1/health
+    healthCheckPath: /api/v1/livez
     autoDeploy: true
     envVars:
       - key: SCIENTIAGRAPH_DATABASE_URL
