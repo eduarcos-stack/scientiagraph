@@ -7,6 +7,7 @@ import {
   ChevronUp,
   ExternalLink,
   FileSearch,
+  Radar,
   Search,
   ShieldAlert,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import {
 
 interface QualityDashboardScreenProps {
   onOpenForensicForJournal: (sigla: string) => void;
+  onInspectJournalOjs: (perId: string) => void;
   onNavigateScreen: (screenId: string) => void;
   onSummaryLoaded?: (val008Total: number, journals: JournalCoverageRow[]) => void;
 }
@@ -31,6 +33,7 @@ type SortKey = 'per_id' | 'artigos' | 'autorias' | 'cobertura_institucional_pct'
 
 export const QualityDashboardScreen: React.FC<QualityDashboardScreenProps> = ({
   onOpenForensicForJournal,
+  onInspectJournalOjs,
   onNavigateScreen,
   onSummaryLoaded,
 }) => {
@@ -42,6 +45,7 @@ export const QualityDashboardScreen: React.FC<QualityDashboardScreenProps> = ({
   const [sortKey, setSortKey] = useState<SortKey>('per_id');
   const [sortAsc, setSortAsc] = useState(true);
   const [showRulesDrawer, setShowRulesDrawer] = useState(false);
+  const [inspectPerId, setInspectPerId] = useState<string>('');
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -49,6 +53,9 @@ export const QualityDashboardScreen: React.FC<QualityDashboardScreenProps> = ({
     try {
       const res = await fetchQualityDashboard();
       setData(res);
+      if (res.journals.length > 0) {
+        setInspectPerId((prev) => prev || res.journals[0].per_id);
+      }
       onSummaryLoaded?.(res.totals.val008_abertos, res.journals);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao carregar dashboard de qualidade.');
@@ -187,7 +194,7 @@ export const QualityDashboardScreen: React.FC<QualityDashboardScreenProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => onNavigateScreen('tela-11')}
@@ -200,15 +207,39 @@ export const QualityDashboardScreen: React.FC<QualityDashboardScreenProps> = ({
           >
             Ir ao Estúdio em Lote (Tela 11)
           </button>
-          <button
-            type="button"
-            onClick={() => onOpenForensicForJournal('EMQ')}
-            className="inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-[12.5px] font-semibold text-white whitespace-nowrap transition-opacity hover:opacity-95 cursor-pointer"
-            style={{ backgroundColor: '#1B365D' }}
+
+          <div
+            className="inline-flex items-center rounded-[6px] border overflow-hidden"
+            style={{
+              backgroundColor: 'var(--sg-bg-surface)',
+              borderColor: 'var(--sg-border-strong)',
+            }}
           >
-            <FileSearch className="w-3.5 h-3.5" />
-            <span>Inspecionar Em Questão</span>
-          </button>
+            <select
+              aria-label="Selecionar periódico para auditoria OJS"
+              value={inspectPerId}
+              onChange={(e) => setInspectPerId(e.target.value)}
+              className="px-2.5 py-1.5 text-[12.5px] sg-tabular bg-transparent outline-none cursor-pointer"
+              style={{ color: 'var(--sg-fg-primary)' }}
+            >
+              {journals.map((j) => (
+                <option key={j.per_id} value={j.per_id}>
+                  {j.sigla} — {j.titulo.length > 26 ? `${j.titulo.slice(0, 26)}…` : j.titulo}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={!inspectPerId}
+              onClick={() => onInspectJournalOjs(inspectPerId)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-semibold text-white whitespace-nowrap transition-opacity hover:opacity-95 cursor-pointer disabled:opacity-45"
+              style={{ backgroundColor: '#1B365D' }}
+              title="Abrir Auditoria ao Vivo OJS / OAI-PMH (Tela 2) para o periódico selecionado"
+            >
+              <Radar className="w-3.5 h-3.5" />
+              <span>Inspecionar Periódico</span>
+            </button>
+          </div>
         </div>
       </div>
 

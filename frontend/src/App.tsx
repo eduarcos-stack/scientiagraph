@@ -237,6 +237,7 @@ export default function App() {
 
   // Filtros e contadores compartilhados entre telas
   const [forensicJournalFilter, setForensicJournalFilter] = useState<string>('ALL');
+  const [ojsAuditPerId, setOjsAuditPerId] = useState<string>('');
   const [journalsSummary, setJournalsSummary] = useState<JournalCoverageRow[]>([]);
   const [totalVal008Count, setTotalVal008Count] = useState<number>(0);
   const [pendingClustersCount, setPendingClustersCount] = useState<number>(0);
@@ -359,6 +360,11 @@ export default function App() {
   const handleOpenForensicForJournal = (sigla: string) => {
     setForensicJournalFilter(sigla);
     setActiveScreenId('tela-3');
+  };
+
+  const handleInspectJournalOjs = (perId: string) => {
+    setOjsAuditPerId(perId);
+    setActiveScreenId('tela-2');
   };
 
   const handleApproveCluster = async (
@@ -920,13 +926,17 @@ export default function App() {
           {activeScreenId === 'tela-1' && (
             <QualityDashboardScreen
               onOpenForensicForJournal={handleOpenForensicForJournal}
+              onInspectJournalOjs={handleInspectJournalOjs}
               onNavigateScreen={setActiveScreenId}
               onSummaryLoaded={handleSummaryLoaded}
             />
           )}
 
           {activeScreenId === 'tela-2' && (
-            <BronzeOjsScreen onOpenForensicForJournal={handleOpenForensicForJournal} />
+            <BronzeOjsScreen
+              initialPerId={ojsAuditPerId}
+              onOpenForensicForJournal={handleOpenForensicForJournal}
+            />
           )}
 
           {activeScreenId === 'tela-3' && (

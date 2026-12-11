@@ -35,16 +35,21 @@ interface NetworksGoldScreenProps {
 
 type GoldSubTab = 'redes' | 'jaccard' | 'abdutivo';
 
-// Perceptual Teal-Navy sequential palette (SG_JACCARD_CMAP)
-const JACCARD_STOPS = ['#F8FAFC', '#CCFBF1', '#5EEAD4', '#0D9488', '#1F4E78', '#132642'];
+// Escala cromática ScientiaGraph para Jaccard (do mais frio ao mais quente, com 0,00 neutro)
+// Frio (menor índice > 0): #18A391 -> #178177 -> #204574 -> #B77C14 -> Quente (maior índice): #B06D20
+const JACCARD_ZERO_LIGHT = { fill: '#F8FAFC', text: '#64748B' };
+const JACCARD_ZERO_DARK = { fill: '#161E2B', text: '#94A3B8' };
+const JACCARD_STOPS = ['#18A391', '#178177', '#204574', '#B77C14', '#B06D20'] as const;
 
-function jaccardColor(val: number): { fill: string; text: string } {
-  if (val < 0.05) return { fill: JACCARD_STOPS[0], text: '#334155' };
-  if (val < 0.1) return { fill: JACCARD_STOPS[1], text: '#0F172A' };
-  if (val < 0.16) return { fill: JACCARD_STOPS[2], text: '#0F172A' };
-  if (val < 0.22) return { fill: JACCARD_STOPS[3], text: '#FFFFFF' };
-  if (val < 0.28) return { fill: JACCARD_STOPS[4], text: '#FFFFFF' };
-  return { fill: JACCARD_STOPS[5], text: '#FFFFFF' };
+function jaccardColor(val: number, maxVal: number, darkMode: boolean): { fill: string; text: string } {
+  if (val <= 0.0005) return darkMode ? JACCARD_ZERO_DARK : JACCARD_ZERO_LIGHT;
+  const ceiling = Math.max(maxVal, 0.1);
+  const ratio = Math.min(1, Math.max(0, val / ceiling));
+  if (ratio < 0.2) return { fill: JACCARD_STOPS[0], text: '#FFFFFF' };
+  if (ratio < 0.4) return { fill: JACCARD_STOPS[1], text: '#FFFFFF' };
+  if (ratio < 0.6) return { fill: JACCARD_STOPS[2], text: '#FFFFFF' };
+  if (ratio < 0.8) return { fill: JACCARD_STOPS[3], text: '#FFFFFF' };
+  return { fill: JACCARD_STOPS[4], text: '#FFFFFF' };
 }
 
 const DirectedNetworkSvg: React.FC<{
@@ -342,6 +347,16 @@ export const NetworksGoldScreen: React.FC<NetworksGoldScreenProps> = ({
 
   const jaccardJournals = jaccardData?.journals ?? [];
   const jaccardMatrix = jaccardData?.matrix ?? [];
+  const jaccardMaxVal = useMemo(() => {
+    let mx = 0;
+    for (const row of jaccardMatrix) {
+      for (const cell of row) {
+        if (cell.value !== null && cell.value > mx) mx = cell.value;
+      }
+    }
+    // Arredonda o teto para múltiplos de 0,05 (ex.: 0,10 para o corpus real de 17 periódicos)
+    return Math.max(0.1, Math.ceil(mx * 20) / 20);
+  }, [jaccardMatrix]);
   const hoveredJaccardData =
     hoveredCell !== null &&
     jaccardMatrix[hoveredCell.i] &&
@@ -351,8 +366,8 @@ export const NetworksGoldScreen: React.FC<NetworksGoldScreenProps> = ({
 
   // Dimensões dinâmicas do SVG da Matriz de Jaccard (suporta 17x17, 6x6 ou qualquer N)
   const nJac = jaccardJournals.length;
-  const jacSvgWidth = Math.max(420, 66 + nJac * 29 + 46);
-  const jacSvgHeight = Math.max(260, 48 + nJac * 27 + 44);
+  const jacSvgWidth = Math.max(540, 66 + nJac * 29 + 46);
+  const jacSvgHeight = Math.max(260, 48 + nJac * 27 + 46);
 
   return (
     <div className="space-y-5">
@@ -830,7 +845,8 @@ export const NetworksGoldScreen: React.FC<NetworksGoldScreenProps> = ({
                     <span className="sg-tabular">{jaccardData?.periodo_escopo ?? '2015–2025'}</span>)
                   </h2>
                   <p className="text-[11.5px] text-[var(--sg-fg-secondary)]">
-                    Escala sequencial perceptual Teal-Navy (<span className="sg-tabular">#F8FAFC → #0D9488 → #132642</span>), segura para daltonismo, com diagonal principal neutra (<span className="sg-tabular">—</span>).
+                    Escala calibrada ao intervalo real (<span className="sg-tabular">0,00 → {jaccardMaxVal.toFixed(2).replace('.', ',')}</span>): mais frio{' '}
+                    <span className="sg-tabular">#18A391 → #178177 → #204574 → #B77C14 → #B06D20</span> mais quente, com diagonal neutra (<span className="sg-tabular">—</span>).
                   </p>
                 </div>
 
@@ -942,7 +958,7 @@ export const NetworksGoldScreen: React.FC<NetworksGoldScreenProps> = ({
                                     fill: darkMode ? '#1C2533' : '#F1F5F9',
                                     text: darkMode ? '#94A3B8' : '#64748B',
                                   }
-                                : jaccardColor(cell.value ?? 0);
+                                : jaccardColor(cell.value ?? 0, jaccardMaxVal, darkMode);
 
                               return (
                                 <g
@@ -987,7 +1003,7 @@ export const NetworksGoldScreen: React.FC<NetworksGoldScreenProps> = ({
                         );
                       })}
 
-                      <g transform={`translate(66, ${48 + nJac * 27 + 12})`}>
+                      <g transform={`translate(56, ${48 + nJac * 27 + 12})`}>
                         <text
                           x={0}
                           y={12}
@@ -998,15 +1014,19 @@ export const NetworksGoldScreen: React.FC<NetworksGoldScreenProps> = ({
                         >
                           Jaccard:
                         </text>
-                        {[
-                          { color: JACCARD_STOPS[0], label: '<0,05' },
-                          { color: JACCARD_STOPS[1], label: '0,05–0,10' },
-                          { color: JACCARD_STOPS[2], label: '0,10–0,16' },
-                          { color: JACCARD_STOPS[3], label: '0,16–0,22' },
-                          { color: JACCARD_STOPS[4], label: '0,22–0,28' },
-                          { color: JACCARD_STOPS[5], label: '≥0,28' },
-                        ].map((step, idx) => (
-                          <g key={step.label} transform={`translate(${54 + idx * 78}, 0)`}>
+                        {(() => {
+                          const s = jaccardMaxVal / 5;
+                          const fmt = (v: number) => v.toFixed(2).replace('.', ',');
+                          return [
+                            { color: darkMode ? JACCARD_ZERO_DARK.fill : JACCARD_ZERO_LIGHT.fill, label: '0,00' },
+                            { color: JACCARD_STOPS[0], label: `>0–${fmt(s)}` },
+                            { color: JACCARD_STOPS[1], label: `${fmt(s)}–${fmt(s * 2)}` },
+                            { color: JACCARD_STOPS[2], label: `${fmt(s * 2)}–${fmt(s * 3)}` },
+                            { color: JACCARD_STOPS[3], label: `${fmt(s * 3)}–${fmt(s * 4)}` },
+                            { color: JACCARD_STOPS[4], label: `≥${fmt(s * 4)}` },
+                          ];
+                        })().map((step, idx) => (
+                          <g key={step.label} transform={`translate(${52 + idx * 82}, 0)`}>
                             <rect
                               x={0}
                               y={2}
@@ -1044,7 +1064,7 @@ export const NetworksGoldScreen: React.FC<NetworksGoldScreenProps> = ({
                 <span className="font-medium text-[var(--sg-fg-secondary)]">
                   {cartographicFooter}
                 </span>
-                <span>DIAGONAL NEUTRA (—) · ESCALA PERCEPTUAL TEAL-NAVY</span>
+                <span>DIAGONAL NEUTRA (—) · ESCALA SCIENTIAGRAPH (#18A391 → #B06D20)</span>
               </div>
             </section>
           )}

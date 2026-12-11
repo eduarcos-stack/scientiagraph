@@ -22,6 +22,7 @@ import {
 } from '../components/EpistemicPrimitives';
 
 interface BronzeOjsScreenProps {
+  initialPerId?: string;
   onOpenForensicForJournal: (sigla: string) => void;
 }
 
@@ -34,6 +35,7 @@ function formatBytes(n: number): string {
 }
 
 export const BronzeOjsScreen: React.FC<BronzeOjsScreenProps> = ({
+  initialPerId,
   onOpenForensicForJournal,
 }) => {
   const [subTab, setSubTab] = useState<BronzeSubTab>('ojs');
@@ -42,7 +44,7 @@ export const BronzeOjsScreen: React.FC<BronzeOjsScreenProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   // Auditoria ao vivo OJS / OAI-PMH (padrão 10 páginas conforme decisão metodológica)
-  const [selectedPerId, setSelectedPerId] = useState<string>('');
+  const [selectedPerId, setSelectedPerId] = useState<string>(initialPerId || '');
   const [maxPages, setMaxPages] = useState<number>(10);
   const [checkOai, setCheckOai] = useState<boolean>(false);
   const [auditRunning, setAuditRunning] = useState<boolean>(false);
@@ -67,6 +69,14 @@ export const BronzeOjsScreen: React.FC<BronzeOjsScreenProps> = ({
       setLoading(false);
     }
   }, [selectedPerId]);
+
+  useEffect(() => {
+    if (initialPerId) {
+      setSelectedPerId(initialPerId);
+      setSubTab('ojs');
+      setAuditResult(null);
+    }
+  }, [initialPerId]);
 
   useEffect(() => {
     void loadData();

@@ -1,11 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
+  Building2,
+  Calendar,
   CheckCircle2,
   ExternalLink,
   GitMerge,
   RefreshCw,
   Search,
   ShieldAlert,
+  UserCheck,
   Users,
   XCircle,
 } from 'lucide-react';
@@ -38,6 +42,124 @@ interface AuthorsCurationScreenProps {
 }
 
 type AuthorSubTab = 'val008' | 'candidates';
+
+interface AuthorProfileEvidence {
+  aut_id?: string;
+  nome?: string;
+  orcid?: string | null;
+  n_ocorrencias?: number;
+  periodicos?: string[];
+  anos?: number[];
+  afiliacoes?: string[];
+}
+
+const RULE_LABELS: Record<string, string> = {
+  multi_evidencia_nome_coautor_afiliacao: 'Nome + Coautor + Afiliação',
+  multi_evidencia_nome_coautor: 'Nome + Coautor em comum',
+  multi_evidencia_nome_afiliacao: 'Nome + Afiliação em comum',
+  coincidencia_nominal_sem_evidencia_auxiliar: 'Apenas coincidência nominal',
+  orcid_igual_nome_divergente: 'ORCID igual com nome divergente',
+};
+
+function parseAuthorProfile(raw: unknown, fallbackId: string): AuthorProfileEvidence {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const o = raw as Record<string, unknown>;
+    return {
+      aut_id: typeof o.aut_id === 'string' ? o.aut_id : fallbackId,
+      nome: typeof o.nome === 'string' ? o.nome : fallbackId,
+      orcid: typeof o.orcid === 'string' && o.orcid.trim() ? o.orcid : null,
+      n_ocorrencias: typeof o.n_ocorrencias === 'number' ? o.n_ocorrencias : undefined,
+      periodicos: Array.isArray(o.periodicos) ? o.periodicos.map(String) : [],
+      anos: Array.isArray(o.anos) ? o.anos.map(Number).filter((n) => !Number.isNaN(n)) : [],
+      afiliacoes: Array.isArray(o.afiliacoes) ? o.afiliacoes.map(String).filter(Boolean) : [],
+    };
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    return { aut_id: fallbackId, nome: raw.trim(), periodicos: [], anos: [], afiliacoes: [] };
+  }
+  return { aut_id: fallbackId, nome: fallbackId, periodicos: [], anos: [], afiliacoes: [] };
+}
+
+const AuthorProfileCard: React.FC<{ label: string; profile: AuthorProfileEvidence }> = ({
+  label,
+  profile,
+}) => (
+  <div
+    className="rounded-[6px] border p-3 space-y-2"
+    style={{ backgroundColor: 'var(--sg-bg-canvas)', borderColor: 'var(--sg-border-default)' }}
+  >
+    <div className="flex items-start justify-between gap-2">
+      <div>
+        <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--sg-fg-muted)]">
+          {label}
+        </div>
+        <div className="text-[13.5px] font-semibold text-[var(--sg-fg-primary)] mt-0.5">
+          {profile.nome || profile.aut_id}
+        </div>
+        <div className="sg-tabular text-[11px] text-[var(--sg-fg-muted)]">{profile.aut_id}</div>
+      </div>
+      {profile.n_ocorrencias !== undefined && (
+        <span className="sg-tabular rounded-[4px] border px-2 py-0.5 text-[11px] font-semibold bg-[var(--sg-bg-surface)] border-[var(--sg-border-default)] text-[var(--sg-brand-primary)]">
+          {profile.n_ocorrencias} ocorrência(s)
+        </span>
+      )}
+    </div>
+
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[12px] pt-1 border-t border-[var(--sg-border-default)]">
+      <div>
+        <span className="text-[11px] font-medium text-[var(--sg-fg-muted)] block">ORCID</span>
+        {profile.orcid ? (
+          <a
+            href={`https://orcid.org/${profile.orcid}`}
+            target="_blank"
+            rel="noreferrer"
+            className="sg-tabular text-[11.5px] font-medium text-[var(--sg-brand-accent-text)] hover:underline inline-flex items-center gap-1"
+          >
+            <span>{profile.orcid}</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+        ) : (
+          <AbsentField compact />
+        )}
+      </div>
+
+      <div>
+        <span className="text-[11px] font-medium text-[var(--sg-fg-muted)] block">Anos &amp; Periódicos</span>
+        <div className="flex flex-wrap items-center gap-1 text-[11.5px] sg-tabular text-[var(--sg-fg-secondary)]">
+          {profile.anos && profile.anos.length > 0 ? (
+            <span className="inline-flex items-center gap-1">
+              <Calendar className="w-3 h-3 text-[var(--sg-fg-muted)]" />
+              {profile.anos.join(', ')}
+            </span>
+          ) : (
+            <AbsentField compact />
+          )}
+          {profile.periodicos && profile.periodicos.length > 0 && (
+            <span className="text-[var(--sg-fg-muted)]">· {profile.periodicos.join(', ')}</span>
+          )}
+        </div>
+      </div>
+    </div>
+
+    <div className="pt-1 border-t border-[var(--sg-border-default)]">
+      <div className="text-[11px] font-medium text-[var(--sg-fg-muted)] flex items-center gap-1 mb-1">
+        <Building2 className="w-3 h-3" />
+        <span>Afiliações observadas</span>
+      </div>
+      {profile.afiliacoes && profile.afiliacoes.length > 0 ? (
+        <ul className="space-y-0.5 text-[12px] text-[var(--sg-fg-secondary)]">
+          {profile.afiliacoes.map((af, idx) => (
+            <li key={`${af}-${idx}`} className="leading-snug">
+              • {af}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <AbsentField compact />
+      )}
+    </div>
+  </div>
+);
 
 export const AuthorsCurationScreen: React.FC<AuthorsCurationScreenProps> = ({
   reviewerName,
@@ -456,9 +578,29 @@ export const AuthorsCurationScreen: React.FC<AuthorsCurationScreenProps> = ({
             </div>
           ) : (
             candidates.map((cand) => {
-              const ev = cand.evidencias as Record<string, any>;
-              const nomeA = String(ev?.nome_a ?? ev?.autor_a ?? cand.entidade_a_id);
-              const nomeB = String(ev?.nome_b ?? ev?.autor_b ?? cand.entidade_b_id);
+              const ev = (cand.evidencias ?? {}) as Record<string, any>;
+              const profA = parseAuthorProfile(ev.autor_a ?? ev.nome_a, cand.entidade_a_id);
+              const profB = parseAuthorProfile(ev.autor_b ?? ev.nome_b, cand.entidade_b_id);
+              const det = (ev.evidencias && typeof ev.evidencias === 'object' ? ev.evidencias : {}) as Record<string, any>;
+              const coauths: string[] = Array.isArray(det.coautores_em_comum) ? det.coautores_em_comum.map(String) : [];
+              const sharedAffils: string[] = Array.isArray(det.tokens_afiliacao_em_comum)
+                ? det.tokens_afiliacao_em_comum.map(String)
+                : [];
+              const simNome = typeof det.similaridade_nome === 'number' ? det.similaridade_nome : null;
+              const spanAnos =
+                typeof det.amplitude_cronologica_anos === 'number' ? det.amplitude_cronologica_anos : null;
+              const alertaMsg =
+                typeof ev.alerta_metodologico === 'string' && ev.alerta_metodologico
+                  ? ev.alerta_metodologico
+                  : typeof ev.alerta === 'string' && ev.alerta
+                  ? ev.alerta
+                  : null;
+              const ruleLabel = RULE_LABELS[cand.regra_disparo] ?? cand.regra_disparo.replace(/_/g, ' ');
+              const scoreLabel =
+                cand.score_deterministico <= 1
+                  ? `${Math.round(cand.score_deterministico * 100)} / 100`
+                  : `${cand.score_deterministico.toFixed(0)} / 100`;
+
               return (
                 <article
                   key={cand.cand_id}
@@ -467,39 +609,104 @@ export const AuthorsCurationScreen: React.FC<AuthorsCurationScreenProps> = ({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="sg-tabular text-[12px] font-semibold text-[var(--sg-fg-muted)]">
+                      <span className="sg-tabular text-[11.5px] font-semibold text-[var(--sg-fg-muted)]">
                         {cand.cand_id}
                       </span>
-                      <span className="text-[14px] font-semibold text-[var(--sg-fg-primary)]">
-                        {nomeA} ↔ {nomeB}
+                      <span className="text-[14.5px] font-semibold text-[var(--sg-fg-primary)]">
+                        {profA.nome} ↔ {profB.nome}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="sg-tabular text-[12px] px-2 py-0.5 rounded bg-[var(--sg-bg-subtle)] border border-[var(--sg-border-default)]">
-                        {cand.regra_disparo} · score {cand.score_deterministico.toFixed(2)}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="rounded-[4px] border px-2 py-0.5 text-[11.5px] font-medium"
+                        style={{
+                          backgroundColor: 'var(--sg-bg-subtle)',
+                          borderColor: 'var(--sg-border-default)',
+                          color: 'var(--sg-brand-primary)',
+                        }}
+                      >
+                        {ruleLabel}
+                      </span>
+                      <span className="sg-tabular rounded-[4px] border px-2 py-0.5 text-[11.5px] font-semibold bg-[var(--sg-bg-canvas)] border-[var(--sg-border-strong)]">
+                        Escore {scoreLabel}
                       </span>
                       <SeverityBadge severity={cand.status === 'pendente' ? 'alerta' : 'info'} label={cand.status} />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-[12px]">
-                    <div className="rounded-[6px] border p-3 bg-[var(--sg-bg-canvas)] border-[var(--sg-border-default)]">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sg-fg-muted)] mb-1">
-                        Evidências Determinísticas
-                      </div>
-                      <pre className="sg-tabular text-[11px] whitespace-pre-wrap text-[var(--sg-fg-secondary)]">
-                        {JSON.stringify(cand.evidencias, null, 2)}
-                      </pre>
-                    </div>
-
-                    {cand.sugestao_ia && (
-                      <AiSuggestionBox sourceLabel="Sugestão IA (Read-Only)" modelName="ollama-cache">
-                        <pre className="sg-tabular text-[11px] whitespace-pre-wrap">
-                          {JSON.stringify(cand.sugestao_ia, null, 2)}
-                        </pre>
-                      </AiSuggestionBox>
-                    )}
+                  {/* Comparação lado a lado Autor A × Autor B */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <AuthorProfileCard label="Autor A (Candidato)" profile={profA} />
+                    <AuthorProfileCard label="Autor B (Candidato)" profile={profB} />
                   </div>
+
+                  {/* Faixa de evidências determinísticas em português claro */}
+                  <div
+                    className="rounded-[6px] border px-3 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px]"
+                    style={{ backgroundColor: 'var(--sg-bg-subtle)', borderColor: 'var(--sg-border-default)' }}
+                  >
+                    <span className="inline-flex items-center gap-1 font-semibold text-[var(--sg-fg-primary)]">
+                      <UserCheck className="w-3.5 h-3.5 text-[var(--sg-brand-accent-text)]" />
+                      <span>Evidências determinísticas:</span>
+                    </span>
+                    {simNome !== null && (
+                      <span>
+                        Similaridade nominal: <strong className="sg-tabular">{simNome.toFixed(1).replace('.', ',')}%</strong>
+                      </span>
+                    )}
+                    {spanAnos !== null && (
+                      <span>
+                        Amplitude temporal: <strong className="sg-tabular">{spanAnos} ano(s)</strong>
+                      </span>
+                    )}
+                    <span>
+                      Coautores em comum:{' '}
+                      <strong>{coauths.length > 0 ? coauths.join(', ') : 'Nenhum'}</strong>
+                    </span>
+                    <span>
+                      Afiliações em comum:{' '}
+                      <strong>{sharedAffils.length > 0 ? sharedAffils.join(', ') : 'Nenhuma'}</strong>
+                    </span>
+                  </div>
+
+                  {alertaMsg && (
+                    <div
+                      className="rounded-[6px] border px-3 py-2 text-[12px] flex items-start gap-2"
+                      style={{
+                        backgroundColor: 'var(--sg-status-warn-bg)',
+                        borderColor: 'var(--sg-status-warn-border)',
+                        color: 'var(--sg-status-warn-fg)',
+                      }}
+                    >
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{alertaMsg}</span>
+                    </div>
+                  )}
+
+                  {cand.sugestao_ia && (
+                    <AiSuggestionBox sourceLabel="Sugestão IA (Read-Only)" modelName="ollama-cache">
+                      <div className="text-[12.5px] space-y-1">
+                        {typeof (cand.sugestao_ia as any).recomendacao === 'string' && (
+                          <div>
+                            <strong>Recomendação consultiva:</strong> {(cand.sugestao_ia as any).recomendacao}
+                          </div>
+                        )}
+                        {typeof (cand.sugestao_ia as any).justificativa === 'string' && (
+                          <p className="leading-relaxed">{(cand.sugestao_ia as any).justificativa}</p>
+                        )}
+                        {!((cand.sugestao_ia as any).recomendacao || (cand.sugestao_ia as any).justificativa) && (
+                          <div className="space-y-0.5">
+                            {Object.entries(cand.sugestao_ia).map(([k, v]) => (
+                              <div key={k}>
+                                <strong className="capitalize">{k.replace(/_/g, ' ')}:</strong>{' '}
+                                <span>{typeof v === 'object' ? JSON.stringify(v) : String(v)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </AiSuggestionBox>
+                  )}
 
                   {cand.status === 'pendente' && (
                     <div className="flex flex-wrap justify-end gap-2">
