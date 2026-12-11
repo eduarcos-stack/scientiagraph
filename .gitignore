@@ -14,3 +14,5 @@ Thumbs.db
 .env
 .env.*
 .streamlit/secrets.toml
+node_modules/
+frontend/dist/

@@ -1,0 +1,213 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+/* ScientiaGraph Design System v1.0 — Light Mode Editorial (Território A + B) */
+:root,
+[data-theme="light"] {
+  --sg-bg-canvas: #F9F9F7;
+  --sg-bg-surface: #FFFFFF;
+  --sg-bg-subtle: #F3F4F1;
+  --sg-bg-hover: #F1F5F9;
+  --sg-bg-selected: #EFF6FF;
+
+  --sg-fg-primary: #0F172A;
+  --sg-fg-secondary: #475569;
+  --sg-fg-muted: #64748B;
+
+  --sg-border-default: #E2E8F0;
+  --sg-border-strong: #CBD5E1;
+
+  --sg-brand-primary: #1B365D;
+  --sg-brand-primary-hover: #132642;
+  --sg-brand-accent-text: #0F766E;
+  --sg-brand-accent-graphic: #0D9488;
+  --sg-focus-ring: #0D9488;
+
+  /* Semiótica Operacional */
+  --sg-status-error-bg: #FEF2F2;
+  --sg-status-error-fg: #B91C1C;
+  --sg-status-error-border: #FECACA;
+
+  --sg-status-warn-bg: #FFFBEB;
+  --sg-status-warn-fg: #92400E;
+  --sg-status-warn-border: #FDE68A;
+
+  --sg-status-info-bg: #F1F5F9;
+  --sg-status-info-fg: #334155;
+  --sg-status-info-border: #CBD5E1;
+
+  --sg-status-ok-bg: #F0FDF4;
+  --sg-status-ok-fg: #166534;
+  --sg-status-ok-border: #BBF7D0;
+
+  --sg-status-ai-bg: #EEF2FF;
+  --sg-status-ai-fg: #3730A3;
+  --sg-status-ai-border: #6366F1;
+
+  /* Camadas (Bronze / Silver / Gold) */
+  --sg-layer-bronze-bg: #FDF6EE;
+  --sg-layer-bronze-fg: #7C3F14;
+  --sg-layer-bronze-edge: #9A5B25;
+
+  --sg-layer-silver-bg: #F1F5F9;
+  --sg-layer-silver-fg: #334155;
+  --sg-layer-silver-edge: #475569;
+
+  --sg-layer-gold-bg: #FEFCE8;
+  --sg-layer-gold-fg: #854D0E;
+  --sg-layer-gold-edge: #A16207;
+
+  /* ORCID */
+  --sg-orcid-green: #A6CE39;
+  --sg-orcid-text: #4D6B00;
+
+  /* Tipografia */
+  --sg-font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --sg-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Geometria & Elevação */
+  --sg-radius-xs: 4px;
+  --sg-radius-sm: 6px;
+  --sg-radius-md: 8px;
+  --sg-radius-lg: 10px;
+  --sg-shadow-popover: 0 4px 16px -2px rgba(15, 23, 42, 0.08), 0 0 0 1px #E2E8F0;
+
+  --sg-hatch-stripe: rgba(100, 116, 139, 0.085);
+}
+
+/* ScientiaGraph Design System v1.0 — Dark Mode Suave Opcional */
+.dark,
+[data-theme="dark"] {
+  --sg-bg-canvas: #0F141C;
+  --sg-bg-surface: #161D28;
+  --sg-bg-subtle: #1C2533;
+  --sg-bg-hover: #222D3D;
+  --sg-bg-selected: #1B2C44;
+
+  --sg-fg-primary: #F1F5F9;
+  --sg-fg-secondary: #CBD5E1;
+  --sg-fg-muted: #94A3B8;
+
+  --sg-border-default: #263244;
+  --sg-border-strong: #36455B;
+
+  --sg-brand-primary: #93C5FD;
+  --sg-brand-primary-hover: #BFDBFE;
+  --sg-brand-accent-text: #2DD4BF;
+  --sg-brand-accent-graphic: #2DD4BF;
+  --sg-focus-ring: #2DD4BF;
+
+  --sg-status-error-bg: #2B1417;
+  --sg-status-error-fg: #FCA5A5;
+  --sg-status-error-border: #7F1D1D;
+
+  --sg-status-warn-bg: #29200E;
+  --sg-status-warn-fg: #FCD34D;
+  --sg-status-warn-border: #78350F;
+
+  --sg-status-info-bg: #1E293B;
+  --sg-status-info-fg: #CBD5E1;
+  --sg-status-info-border: #334155;
+
+  --sg-status-ok-bg: #11261B;
+  --sg-status-ok-fg: #86EFAC;
+  --sg-status-ok-border: #14532D;
+
+  --sg-status-ai-bg: #1C1E38;
+  --sg-status-ai-fg: #A5B4FC;
+  --sg-status-ai-border: #6366F1;
+
+  --sg-layer-bronze-bg: #281B10;
+  --sg-layer-bronze-fg: #FDBA74;
+  --sg-layer-bronze-edge: #C27834;
+
+  --sg-layer-silver-bg: #1E293B;
+  --sg-layer-silver-fg: #CBD5E1;
+  --sg-layer-silver-edge: #64748B;
+
+  --sg-layer-gold-bg: #27200D;
+  --sg-layer-gold-fg: #FDE047;
+  --sg-layer-gold-edge: #CA8A04;
+
+  --sg-orcid-green: #A6CE39;
+  --sg-orcid-text: #BEF264;
+
+  --sg-shadow-popover: 0 8px 24px -4px rgba(0, 0, 0, 0.45), 0 0 0 1px #263244;
+  --sg-hatch-stripe: rgba(148, 163, 184, 0.11);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--sg-font-sans);
+    background-color: var(--sg-bg-canvas);
+    color: var(--sg-fg-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--sg-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Utilitários Epistêmicos Canônicos */
+.sg-tabular {
+  font-family: var(--sg-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sg-missing-in-source {
+  color: var(--sg-fg-muted);
+  font-style: italic;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 4px,
+    var(--sg-hatch-stripe) 4px 5px
+  );
+  border: 1px solid var(--sg-border-default);
+}
+
+.sg-ai-suggestion {
+  background-color: var(--sg-status-ai-bg);
+  color: var(--sg-status-ai-fg);
+  border: 1px dashed var(--sg-status-ai-border);
+}
+
+.sg-stratum-bronze {
+  border-left: 3px solid var(--sg-layer-bronze-edge);
+}
+
+.sg-stratum-silver {
+  border-left: 3px solid var(--sg-layer-silver-edge);
+}
+
+.sg-stratum-gold {
+  border-left: 3px solid var(--sg-layer-gold-edge);
+}
+
+.sg-stratum-navy {
+  border-left: 3px solid var(--sg-brand-primary);
+}
+
+.sg-stratum-teal {
+  border-left: 3px solid var(--sg-brand-accent-text);
+}
+
+.sg-stratum-amber {
+  border-left: 3px solid var(--sg-status-warn-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
