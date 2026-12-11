@@ -166,7 +166,7 @@ def _normalize_url_key(url: str | None) -> str:
 def fetch_ojs_archive_issues(
     archive_url: str,
     *,
-    max_pages: int = 4,
+    max_pages: int = 10,
     timeout: float = 12.0,
     http_get_text: Optional[HttpGetTextFn] = None,
 ) -> dict[str, Any]:

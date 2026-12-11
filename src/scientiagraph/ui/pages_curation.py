@@ -484,7 +484,7 @@ def render_corpus_import(conn: sqlite3.Connection, db_path: Path) -> None:
 
             st.subheader("Confronto ao Vivo: Portal OJS / OAI-PMH × Planilhas no Banco")
             ca1, ca2, ca3 = st.columns([1, 1, 2])
-            max_pages = ca1.slider("Páginas de `/issue/archive` a varrer", 1, 10, 4, key="t2_max_pages")
+            max_pages = ca1.slider("Páginas de `/issue/archive` a varrer", 1, 10, 10, key="t2_max_pages")
             yr_min = ca2.number_input("Ano início", min_value=2010, max_value=2026, value=2015, key="t2_yr_min")
             yr_max = ca3.number_input("Ano fim", min_value=2010, max_value=2026, value=2025, key="t2_yr_max")
 
@@ -728,7 +728,7 @@ def render_record_explorer(conn: sqlite3.Connection) -> None:
                         key=f"t3_live_audit_{p_sel['per_id']}",
                     ):
                         with st.spinner(f"Consultando acervo de {p_sel['sigla'].upper()}..."):
-                            fetched_t3 = fetch_ojs_archive_issues(arch_url, max_pages=4)
+                            fetched_t3 = fetch_ojs_archive_issues(arch_url, max_pages=10)
                             comp_t3 = compare_portal_issues_with_db(conn, p_sel["per_id"], fetched_t3["issues"])
                         st.session_state[f"t3_audit_{p_sel['per_id']}"] = {"fetched": fetched_t3, "comp": comp_t3}
 
