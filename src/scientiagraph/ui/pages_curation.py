@@ -20,6 +20,14 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+from scientiagraph.bronze.portal_auditor import (
+    compare_portal_issues_with_db,
+    derive_oai_identify_url,
+    derive_ojs_archive_url,
+    derive_ojs_current_url,
+    fetch_oai_pmh_audit_sample,
+    fetch_ojs_archive_issues,
+)
 from scientiagraph.cli import run_sprint1_pipeline, run_sprint2_pipeline
 from scientiagraph.config import load_config
 from scientiagraph.db.connection import finish_run, start_run, utc_now_iso
@@ -336,8 +344,14 @@ def render_corpus_import(conn: sqlite3.Connection, db_path: Path) -> None:
         "imutável na camada Bronze e registrando divergências metodológicas sem resolução silenciosa."
     )
 
-    tab_imp, tab_inv, tab_runs, tab_div = st.tabs(
-        ["Executar Ingestão / Reconciliação", "Inventário Bronze (SHA-256)", "Histórico de Execuções", "Divergências Metodológicas"]
+    tab_imp, tab_acervos, tab_inv, tab_runs, tab_div = st.tabs(
+        [
+            "Executar Ingestão / Reconciliação",
+            "Acervos & Auditoria de Periódicos (OJS / OAI)",
+            "Inventário Bronze (SHA-256)",
+            "Histórico de Execuções",
+            "Divergências Metodológicas",
+        ]
     )
 
     with tab_imp:
@@ -384,6 +398,168 @@ def render_corpus_import(conn: sqlite3.Connection, db_path: Path) -> None:
             st.success(f"Sprint 2 (`{res2['run_id']}`) concluído!")
             st.json(res2)
 
+    with tab_acervos:
+        st.subheader("Catálogo de Acervos Oficiais dos Periódicos (Auditoria do Corpus)")
+        st.caption(
+            "Camada determinística de auditoria externa: acesse diretamente o arquivo de edições OJS (`/issue/archive`) "
+            "de qualquer periódico ou execute confronto ao vivo entre os fascículos publicados no portal e os registros "
+            "já ingeridos nas planilhas do banco."
+        )
+        per_rows = conn.execute(
+            """
+            SELECT p.per_id, p.sigla, p.titulo, p.qualis_2021_2024, p.url_portal, p.endpoint_oai, p.nota_cobertura,
+                   (SELECT COUNT(*) FROM artigo a WHERE a.per_id = p.per_id) AS n_artigos,
+                   (SELECT COUNT(*) FROM fasciculo f WHERE f.per_id = p.per_id) AS n_fasciculos
+            FROM periodico p
+            WHERE p.in_corpus_17 = 1
+            ORDER BY p.per_id
+            """
+        ).fetchall()
+
+        cat_records = []
+        for r in per_rows:
+            cat_records.append(
+                {
+                    "per_id": r["per_id"],
+                    "sigla": r["sigla"].upper(),
+                    "titulo": r["titulo"],
+                    "qualis": r["qualis_2021_2024"] or "",
+                    "artigos_banco": int(r["n_artigos"]),
+                    "fasciculos_banco": int(r["n_fasciculos"]),
+                    "acervo_ojs": derive_ojs_archive_url(r["url_portal"]) or "",
+                    "url_portal": r["url_portal"] or "",
+                    "endpoint_oai": derive_oai_identify_url(r["endpoint_oai"]) or "",
+                }
+            )
+        st.dataframe(
+            pd.DataFrame(cat_records),
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "acervo_ojs": st.column_config.LinkColumn("Acervo OJS (/issue/archive)", display_text="Abrir edições"),
+                "url_portal": st.column_config.LinkColumn("Portal", display_text="Abrir portal"),
+                "endpoint_oai": st.column_config.LinkColumn("OAI-PMH", display_text="Identify"),
+            },
+        )
+
+        if per_rows:
+            st.divider()
+            per_map = {r["per_id"]: dict(r) for r in per_rows}
+            sel_pid = st.selectbox(
+                "Selecionar periódico para auditoria de acervo",
+                [r["per_id"] for r in per_rows],
+                format_func=lambda pid: f"{pid} — {per_map[pid]['sigla'].upper()} — {per_map[pid]['titulo']}",
+                key="t2_audit_per",
+            )
+            p_info = per_map[sel_pid]
+            arch_url = derive_ojs_archive_url(p_info["url_portal"])
+            curr_url = derive_ojs_current_url(p_info["url_portal"])
+            oai_id_url = derive_oai_identify_url(p_info["endpoint_oai"])
+
+            b1, b2, b3, b4 = st.columns(4)
+            if arch_url:
+                b1.link_button("Abrir Acervo (/issue/archive)", arch_url, width="stretch")
+            if curr_url:
+                b2.link_button("Abrir Edição Atual", curr_url, width="stretch")
+            if p_info["url_portal"]:
+                b3.link_button("Abrir Portal do Periódico", p_info["url_portal"], width="stretch")
+            if oai_id_url:
+                b4.link_button("Abrir OAI-PMH (Identify)", oai_id_url, width="stretch")
+
+            if p_info.get("nota_cobertura"):
+                st.caption(f"Nota de cobertura registrada: {p_info['nota_cobertura']}")
+
+            with st.expander("Editar URL do Portal / Endpoint OAI-PMH no banco", expanded=False):
+                with st.form("form_edit_portal_urls"):
+                    new_portal = st.text_input("URL base do portal OJS (`url_portal`)", value=p_info["url_portal"] or "")
+                    new_oai = st.text_input("Endpoint OAI-PMH (`endpoint_oai`)", value=p_info["endpoint_oai"] or "")
+                    if st.form_submit_button("Salvar URLs do periódico"):
+                        conn.execute(
+                            "UPDATE periodico SET url_portal = ?, endpoint_oai = ?, updated_at = ? WHERE per_id = ?",
+                            (new_portal.strip() or None, new_oai.strip() or None, utc_now_iso(), sel_pid),
+                        )
+                        conn.commit()
+                        st.success(f"URLs de `{p_info['sigla'].upper()}` atualizadas no banco!")
+                        st.rerun()
+
+            st.subheader("Confronto ao Vivo: Portal OJS / OAI-PMH × Planilhas no Banco")
+            ca1, ca2, ca3 = st.columns([1, 1, 2])
+            max_pages = ca1.slider("Páginas de `/issue/archive` a varrer", 1, 10, 4, key="t2_max_pages")
+            yr_min = ca2.number_input("Ano início", min_value=2010, max_value=2026, value=2015, key="t2_yr_min")
+            yr_max = ca3.number_input("Ano fim", min_value=2010, max_value=2026, value=2025, key="t2_yr_max")
+
+            col_act1, col_act2 = st.columns(2)
+            if col_act1.button("Consultar Acervo OJS e Confrontar com o Banco", type="primary", key="t2_btn_ojs"):
+                if not arch_url:
+                    st.warning("Este periódico não possui `url_portal` configurada.")
+                else:
+                    with st.spinner(f"Consultando {arch_url} (até {max_pages} páginas)..."):
+                        fetched = fetch_ojs_archive_issues(arch_url, max_pages=int(max_pages))
+                        comp = compare_portal_issues_with_db(
+                            conn, sel_pid, fetched["issues"], min_year=int(yr_min), max_year=int(yr_max)
+                        )
+                    st.session_state[f"t2_ojs_audit_{sel_pid}"] = {"fetched": fetched, "comp": comp}
+
+            if col_act2.button("Testar Endpoint OAI-PMH (Identify + ListIdentifiers)", key="t2_btn_oai"):
+                if not p_info["endpoint_oai"]:
+                    st.warning("Este periódico não possui `endpoint_oai` configurado.")
+                else:
+                    with st.spinner(f"Consultando OAI-PMH em {p_info['endpoint_oai']}..."):
+                        oai_res = fetch_oai_pmh_audit_sample(
+                            p_info["endpoint_oai"], from_year=int(yr_min), until_year=int(yr_max)
+                        )
+                    st.session_state[f"t2_oai_audit_{sel_pid}"] = oai_res
+
+            ojs_cached = st.session_state.get(f"t2_ojs_audit_{sel_pid}")
+            if ojs_cached:
+                fetched = ojs_cached["fetched"]
+                comp = ojs_cached["comp"]
+                if fetched["errors"]:
+                    st.warning("Avisos de acesso ao portal: " + " | ".join(fetched["errors"]))
+                m1, m2, m3, m4 = st.columns(4)
+                m1.metric("Fascículos lidos no portal", fetched["total_issues_found"])
+                m2.metric("Presentes em ambos", comp["counts"]["presente_em_ambos"])
+                m3.metric("Somente no portal", comp["counts"]["somente_no_portal"])
+                m4.metric("Somente no banco", comp["counts"]["somente_no_banco"])
+
+                st.markdown("**Resumo anual (Portal × Banco)**")
+                st.dataframe(pd.DataFrame(comp["by_year"]), width="stretch", hide_index=True)
+
+                st.markdown("**Confronto detalhado por fascículo (links diretos para auditoria)**")
+                df_comp = pd.DataFrame(comp["rows"])
+                st.dataframe(
+                    df_comp,
+                    width="stretch",
+                    hide_index=True,
+                    column_config={
+                        "url_edicao": st.column_config.LinkColumn("Link do Fascículo", display_text="Abrir volume"),
+                    },
+                )
+                if not df_comp.empty:
+                    st.download_button(
+                        f"Baixar confronto de acervo (`confronto_acervo_{p_info['sigla']}.csv`)",
+                        data=df_comp.to_csv(index=False).encode("utf-8-sig"),
+                        file_name=f"confronto_acervo_{p_info['sigla']}.csv",
+                        mime="text/csv",
+                    )
+
+            oai_cached = st.session_state.get(f"t2_oai_audit_{sel_pid}")
+            if oai_cached:
+                st.markdown("**Diagnóstico OAI-PMH**")
+                if oai_cached["errors"]:
+                    st.warning("Erros/Avisos OAI-PMH: " + " | ".join(oai_cached["errors"]))
+                st.json(
+                    {
+                        "endpoint_oai": oai_cached["endpoint_oai"],
+                        "identify_ok": oai_cached["identify_ok"],
+                        "repository_name": oai_cached["repository_name"],
+                        "earliest_datestamp": oai_cached["earliest_datestamp"],
+                        "complete_list_size_oai": oai_cached["complete_list_size"],
+                        "amostra_primeira_pagina": oai_cached["sample_identifiers_count"],
+                        "artigos_no_banco": int(p_info["n_artigos"]),
+                    }
+                )
+
     with tab_inv:
         inv_rows = conn.execute(
             """
@@ -428,7 +604,7 @@ def render_corpus_import(conn: sqlite3.Connection, db_path: Path) -> None:
             st.info(f"**{curr['titulo']}** — Fontes: {curr['fontes_conflitantes']}")
             with st.form("form_div_decision"):
                 dec_txt = st.text_area("Decisão do pesquisador", value=curr["decisao_pesquisador"] or "")
-                dec_by = st.text_input("Responsável", value=curr["decidido_por"] or "pesquisador")
+                dec_by = st.text_input("Responsável", value=curr["decidido_por"] or st.session_state.get("sg_reviewer", "pesquisador"))
                 dec_status = st.selectbox(
                     "Status",
                     ["decidida_pesquisador", "configuravel_em_sistema", "aberta"],
@@ -442,7 +618,7 @@ def render_corpus_import(conn: sqlite3.Connection, db_path: Path) -> None:
                         record_methodological_decision(
                             conn, sel_code, dec_txt.strip(), responsavel=dec_by.strip() or "pesquisador", status=dec_status
                         )
-                        st.success(f"Decisão sobre {sel_code} registrada no SQLite.")
+                        st.success(f"Decisão sobre {sel_code} registrada no banco.")
                         st.rerun()
 
 
@@ -476,16 +652,105 @@ def render_record_explorer(conn: sqlite3.Connection) -> None:
         clauses.append("a.ano = ?")
         params.append(int(f_ano))
     if f_q.strip():
-        like = f"%{f_q.strip()}%"
-        clauses.append("(a.titulo_original LIKE ? OR a.doi_original LIKE ? OR a.id_editorial_principal LIKE ?)")
+        like = f"%{f_q.strip().lower()}%"
+        clauses.append(
+            "(LOWER(COALESCE(a.titulo_original, '')) LIKE ? "
+            "OR LOWER(COALESCE(a.doi_original, '')) LIKE ? "
+            "OR LOWER(COALESCE(a.id_editorial_principal, '')) LIKE ?)"
+        )
         params.extend([like, like, like])
     if f_aut.strip():
-        like_a = f"%{f_aut.strip()}%"
+        like_a = f"%{f_aut.strip().lower()}%"
         clauses.append(
-            """(EXISTS (SELECT 1 FROM ocorrencia_autoria o WHERE o.art_id = a.art_id AND o.nome_original LIKE ?)
-                OR EXISTS (SELECT 1 FROM palavra_chave k WHERE k.art_id = a.art_id AND k.termo_original LIKE ?))"""
+            """(EXISTS (SELECT 1 FROM ocorrencia_autoria o WHERE o.art_id = a.art_id AND LOWER(COALESCE(o.nome_original, '')) LIKE ?)
+                OR EXISTS (SELECT 1 FROM palavra_chave k WHERE k.art_id = a.art_id AND LOWER(COALESCE(k.termo_original, '')) LIKE ?))"""
         )
         params.extend([like_a, like_a])
+
+    # Camada de auditoria de acervo do periódico selecionado (acesso direto ao OJS /issue/archive + fascículos)
+    if f_per != "Todos":
+        p_sel = conn.execute(
+            "SELECT per_id, sigla, titulo, issn_eletronico, qualis_2021_2024, url_portal, endpoint_oai, nota_cobertura "
+            "FROM periodico WHERE sigla = ?",
+            (f_per,),
+        ).fetchone()
+        if p_sel:
+            arch_url = derive_ojs_archive_url(p_sel["url_portal"])
+            curr_url = derive_ojs_current_url(p_sel["url_portal"])
+            oai_url = derive_oai_identify_url(p_sel["endpoint_oai"])
+            with st.container(border=True):
+                st.markdown(
+                    f"**Acervo Oficial para Auditoria — {p_sel['sigla'].upper()} ({p_sel['titulo']})** "
+                    f"· ISSN-e: `{p_sel['issn_eletronico'] or '—'}` · Qualis 2021–2024: `{p_sel['qualis_2021_2024'] or '—'}`"
+                )
+                lk1, lk2, lk3, lk4 = st.columns(4)
+                if arch_url:
+                    lk1.link_button("Abrir Acervo (/issue/archive)", arch_url, width="stretch")
+                if curr_url:
+                    lk2.link_button("Edição Atual", curr_url, width="stretch")
+                if p_sel["url_portal"]:
+                    lk3.link_button("Portal do Periódico", p_sel["url_portal"], width="stretch")
+                if oai_url:
+                    lk4.link_button("Endpoint OAI-PMH", oai_url, width="stretch")
+
+                fas_sql = """
+                    SELECT f.fas_id, f.rotulo_original, f.ano, f.volume, f.numero,
+                           COUNT(a.art_id) AS n_artigos_banco, f.url_edicao
+                    FROM fasciculo f
+                    LEFT JOIN artigo a ON a.fas_id = f.fas_id
+                    WHERE f.per_id = ?
+                """
+                fas_params: list[Any] = [p_sel["per_id"]]
+                if f_ano != "Todos":
+                    fas_sql += " AND f.ano = ?"
+                    fas_params.append(int(f_ano))
+                fas_sql += " GROUP BY f.fas_id, f.rotulo_original, f.ano, f.volume, f.numero, f.url_edicao ORDER BY f.ano DESC, f.rotulo_original"
+                fas_rows = conn.execute(fas_sql, fas_params).fetchall()
+
+                with st.expander(
+                    f"Fascículos no banco ({len(fas_rows)}) e confronto ao vivo com `/issue/archive`",
+                    expanded=False,
+                ):
+                    if fas_rows:
+                        st.dataframe(
+                            pd.DataFrame([dict(r) for r in fas_rows]),
+                            width="stretch",
+                            hide_index=True,
+                            column_config={
+                                "url_edicao": st.column_config.LinkColumn("Volume no Portal", display_text="Abrir volume"),
+                            },
+                        )
+                    else:
+                        st.info("Nenhum fascículo encontrado para o filtro atual.")
+
+                    if arch_url and st.button(
+                        f"Confrontar ao vivo com {arch_url}",
+                        key=f"t3_live_audit_{p_sel['per_id']}",
+                    ):
+                        with st.spinner(f"Consultando acervo de {p_sel['sigla'].upper()}..."):
+                            fetched_t3 = fetch_ojs_archive_issues(arch_url, max_pages=4)
+                            comp_t3 = compare_portal_issues_with_db(conn, p_sel["per_id"], fetched_t3["issues"])
+                        st.session_state[f"t3_audit_{p_sel['per_id']}"] = {"fetched": fetched_t3, "comp": comp_t3}
+
+                    t3_cached = st.session_state.get(f"t3_audit_{p_sel['per_id']}")
+                    if t3_cached:
+                        ft3, cp3 = t3_cached["fetched"], t3_cached["comp"]
+                        if ft3["errors"]:
+                            st.warning("Avisos do portal: " + " | ".join(ft3["errors"]))
+                        st.caption(
+                            f"Portal: {ft3['total_issues_found']} edições lidas | "
+                            f"Presentes em ambos (2015–2025): {cp3['counts']['presente_em_ambos']} | "
+                            f"Somente no portal: {cp3['counts']['somente_no_portal']} | "
+                            f"Somente no banco: {cp3['counts']['somente_no_banco']}"
+                        )
+                        st.dataframe(
+                            pd.DataFrame(cp3["rows"]),
+                            width="stretch",
+                            hide_index=True,
+                            column_config={
+                                "url_edicao": st.column_config.LinkColumn("Link do Fascículo", display_text="Abrir volume"),
+                            },
+                        )
 
     rows = conn.execute(
         f"""
@@ -510,8 +775,11 @@ def render_record_explorer(conn: sqlite3.Connection) -> None:
         sel_art = st.selectbox("Inspecionar registro detalhado (`art_id`)", art_ids)
         art = conn.execute(
             """
-            SELECT a.*, p.sigla, p.titulo AS periodico_titulo
-            FROM artigo a JOIN periodico p ON p.per_id = a.per_id
+            SELECT a.*, p.sigla, p.titulo AS periodico_titulo, p.url_portal,
+                   f.rotulo_original AS fasciculo_rotulo, f.url_edicao AS fasciculo_url
+            FROM artigo a
+            JOIN periodico p ON p.per_id = a.per_id
+            LEFT JOIN fasciculo f ON f.fas_id = a.fas_id
             WHERE a.art_id = ?
             """,
             (sel_art,),
@@ -520,6 +788,18 @@ def render_record_explorer(conn: sqlite3.Connection) -> None:
             "SELECT * FROM registro_editorial_original WHERE art_id = ? LIMIT 1",
             (sel_art,),
         ).fetchone()
+
+        if art:
+            a_lk1, a_lk2, a_lk3, a_lk4 = st.columns(4)
+            if art["url_artigo"]:
+                a_lk1.link_button("Abrir Artigo no Portal", art["url_artigo"], width="stretch")
+            if art["doi_normalizado"]:
+                a_lk2.link_button("Abrir DOI Oficial", f"https://doi.org/{art['doi_normalizado']}", width="stretch")
+            if art["fasciculo_url"]:
+                a_lk3.link_button("Abrir Fascículo do Artigo", art["fasciculo_url"], width="stretch")
+            arch_art = derive_ojs_archive_url(art["url_portal"])
+            if arch_art:
+                a_lk4.link_button("Acervo do Periódico (/issue/archive)", arch_art, width="stretch")
 
         col_l, col_r = st.columns(2)
         with col_l:
