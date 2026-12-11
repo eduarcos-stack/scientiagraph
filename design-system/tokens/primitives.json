@@ -1,0 +1,113 @@
+{
+  "$schema": "https://scientiagraph.local/schemas/design-tokens.primitives.v1.json",
+  "version": "1.0.0",
+  "color": {
+    "paper": {
+      "50": "#F9F9F7",
+      "100": "#F3F4F1"
+    },
+    "slate": {
+      "0": "#FFFFFF",
+      "50": "#F8FAFC",
+      "100": "#F1F5F9",
+      "200": "#E2E8F0",
+      "300": "#CBD5E1",
+      "400": "#94A3B8",
+      "500": "#64748B",
+      "600": "#475569",
+      "700": "#334155",
+      "800": "#1E293B",
+      "900": "#0F172A",
+      "950": "#0F141C"
+    },
+    "navy": {
+      "100": "#DBEAFE",
+      "300": "#93C5FD",
+      "700": "#1F4E78",
+      "800": "#1B365D",
+      "900": "#132642"
+    },
+    "teal": {
+      "50": "#F0FDFA",
+      "300": "#5EEAD4",
+      "400": "#2DD4BF",
+      "600": "#0D9488",
+      "700": "#0F766E",
+      "800": "#115E59"
+    },
+    "emerald": {
+      "50": "#F0FDF4",
+      "300": "#86EFAC",
+      "700": "#15803D",
+      "800": "#166534"
+    },
+    "amber": {
+      "50": "#FFFBEB",
+      "300": "#FCD34D",
+      "700": "#B45309",
+      "800": "#92400E"
+    },
+    "crimson": {
+      "50": "#FEF2F2",
+      "300": "#FCA5A5",
+      "700": "#B91C1C",
+      "800": "#991B1B"
+    },
+    "indigo": {
+      "50": "#EEF2FF",
+      "300": "#A5B4FC",
+      "600": "#4F46E5",
+      "800": "#3730A3"
+    },
+    "bronze": {
+      "50": "#FDF6EE",
+      "600": "#9A5B25",
+      "800": "#7C3F14"
+    },
+    "gold": {
+      "50": "#FEFCE8",
+      "700": "#A16207",
+      "800": "#854D0E"
+    },
+    "orcid": {
+      "green": "#A6CE39",
+      "text": "#4D6B00"
+    }
+  },
+  "typography": {
+    "fontFamily": {
+      "sans": "\"IBM Plex Sans\", system-ui, -apple-system, sans-serif",
+      "mono": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, monospace",
+      "report": "\"Calibri\", \"Carlito\", \"IBM Plex Sans\", sans-serif"
+    },
+    "fontSize": {
+      "micro": "11.5px",
+      "table": "13px",
+      "body": "14px",
+      "h3": "14px",
+      "h2": "16px",
+      "h1": "20px",
+      "kpi": "24px"
+    }
+  },
+  "radius": {
+    "xs": "4px",
+    "sm": "6px",
+    "md": "8px",
+    "lg": "10px"
+  },
+  "space": {
+    "1": "4px",
+    "2": "8px",
+    "3": "12px",
+    "4": "16px",
+    "5": "20px",
+    "6": "24px",
+    "8": "32px"
+  },
+  "motion": {
+    "fast": "150ms",
+    "base": "200ms",
+    "easing": "cubic-bezier(0.2, 0, 0, 1)"
+  }
+}

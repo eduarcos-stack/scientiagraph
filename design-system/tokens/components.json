@@ -1,0 +1,43 @@
+{
+  "$schema": "https://scientiagraph.local/schemas/design-tokens.components.v1.json",
+  "version": "1.0.0",
+  "components": {
+    "Sidebar": {
+      "widthExpanded": "240px",
+      "widthCollapsed": "64px",
+      "borderRight": "1px solid var(--sg-border-default)"
+    },
+    "TopBar": {
+      "height": "52px",
+      "bg": "var(--sg-bg-surface)",
+      "borderBottom": "1px solid var(--sg-border-default)"
+    },
+    "ForensicDataTable": {
+      "rowHeight": "40px",
+      "headerBg": "var(--sg-bg-subtle)",
+      "fontVariantNumeric": "tabular-nums"
+    },
+    "ClusterAccordionRow": {
+      "expandDuration": "180ms",
+      "checkboxRequiredPerVariant": true
+    },
+    "ConfirmDecisionModal": {
+      "maxWidth": "560px",
+      "justificationRequired": true,
+      "reversibilityNotice": true
+    },
+    "ProvenanceDrawer": {
+      "width": "480px",
+      "tabs": [
+        "Observado x Normalizado",
+        "Proveniência Bloco II",
+        "Payload Bronze JSON"
+      ]
+    },
+    "StratumCard": {
+      "leftEdgeWidth": "3px",
+      "radius": "8px",
+      "border": "1px solid var(--sg-border-default)"
+    }
+  }
+}

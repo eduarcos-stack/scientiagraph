@@ -1,0 +1,44 @@
+/* ScientiaGraph Design System v1.0 — Dark Mode Suave Opcional */
+[data-theme="dark"] {
+  --sg-bg-canvas: #0F141C;
+  --sg-bg-surface: #161D28;
+  --sg-bg-subtle: #1C2533;
+  --sg-bg-hover: #222D3D;
+  --sg-bg-selected: #1B2C44;
+
+  --sg-fg-primary: #F1F5F9;
+  --sg-fg-secondary: #94A3B8;
+  --sg-fg-muted: #94A3B8;
+
+  --sg-border-default: #263244;
+  --sg-border-strong: #36455B;
+
+  --sg-brand-primary: #93C5FD;
+  --sg-brand-primary-hover: #BFDBFE;
+  --sg-brand-accent-text: #2DD4BF;
+  --sg-brand-accent-graphic: #2DD4BF;
+  --sg-focus-ring: #2DD4BF;
+
+  --sg-status-error-bg: #2B1417;
+  --sg-status-error-fg: #FCA5A5;
+  --sg-status-error-border: #7F1D1D;
+
+  --sg-status-warn-bg: #29200E;
+  --sg-status-warn-fg: #FCD34D;
+  --sg-status-warn-border: #78350F;
+
+  --sg-status-ok-bg: #11261B;
+  --sg-status-ok-fg: #86EFAC;
+  --sg-status-ok-border: #14532D;
+
+  --sg-status-ai-bg: #1C1E38;
+  --sg-status-ai-fg: #A5B4FC;
+  --sg-status-ai-border: #4F46E5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,86 @@
+/* ScientiaGraph Design System v1.0 — Light Mode Editorial (Território A + B) */
+:root, [data-theme="light"] {
+  --sg-bg-canvas: #F9F9F7;
+  --sg-bg-surface: #FFFFFF;
+  --sg-bg-subtle: #F3F4F1;
+  --sg-bg-hover: #F1F5F9;
+  --sg-bg-selected: #EFF6FF;
+
+  --sg-fg-primary: #0F172A;
+  --sg-fg-secondary: #475569;
+  --sg-fg-muted: #64748B;
+
+  --sg-border-default: #E2E8F0;
+  --sg-border-strong: #CBD5E1;
+
+  --sg-brand-primary: #1B365D;
+  --sg-brand-primary-hover: #132642;
+  --sg-brand-accent-text: #0F766E;
+  --sg-brand-accent-graphic: #0D9488;
+  --sg-focus-ring: #0D9488;
+
+  /* Semiótica Operacional */
+  --sg-status-error-bg: #FEF2F2;
+  --sg-status-error-fg: #B91C1C;
+  --sg-status-error-border: #FECACA;
+
+  --sg-status-warn-bg: #FFFBEB;
+  --sg-status-warn-fg: #92400E;
+  --sg-status-warn-border: #FDE68A;
+
+  --sg-status-ok-bg: #F0FDF4;
+  --sg-status-ok-fg: #166534;
+  --sg-status-ok-border: #BBF7D0;
+
+  --sg-status-ai-bg: #EEF2FF;
+  --sg-status-ai-fg: #3730A3;
+  --sg-status-ai-border: #6366F1;
+
+  /* Camadas (Bronze / Silver / Gold) */
+  --sg-layer-bronze-bg: #FDF6EE;
+  --sg-layer-bronze-fg: #7C3F14;
+  --sg-layer-bronze-edge: #9A5B25;
+
+  --sg-layer-silver-bg: #F1F5F9;
+  --sg-layer-silver-fg: #334155;
+  --sg-layer-silver-edge: #475569;
+
+  --sg-layer-gold-bg: #FEFCE8;
+  --sg-layer-gold-fg: #854D0E;
+  --sg-layer-gold-edge: #A16207;
+
+  /* Tipografia */
+  --sg-font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --sg-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --sg-font-report: "Calibri", "Carlito", "IBM Plex Sans", sans-serif;
+
+  /* Geometria & Elevação */
+  --sg-radius-xs: 4px;
+  --sg-radius-sm: 6px;
+  --sg-radius-md: 8px;
+  --sg-radius-lg: 10px;
+  --sg-shadow-popover: 0 4px 16px -2px rgba(15, 23, 42, 0.08), 0 0 0 1px #E2E8F0;
+}
+
+/* Utilitários Epistêmicos Canônicos */
+.sg-tabular { font-variant-numeric: tabular-nums; font-family: var(--sg-font-mono); }
+
+.sg-missing-in-source {
+  color: var(--sg-fg-muted);
+  font-style: italic;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 4px,
+    rgba(100, 116, 139, 0.07) 4px 5px
+  );
+}
+
+.sg-ai-suggestion {
+  background-color: var(--sg-status-ai-bg);
+  color: var(--sg-status-ai-fg);
+  border: 1px dashed var(--sg-status-ai-border);
+}
+
+.sg-stratum-bronze { border-left: 3px solid var(--sg-layer-bronze-edge); }
+.sg-stratum-silver { border-left: 3px solid var(--sg-layer-silver-edge); }
+.sg-stratum-gold   { border-left: 3px solid var(--sg-layer-gold-edge); }

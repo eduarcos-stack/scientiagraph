@@ -1,0 +1,151 @@
+{
+  "$schema": "https://scientiagraph.local/schemas/design-tokens.semantic.v1.json",
+  "version": "1.0.0",
+  "surface": {
+    "canvas": {
+      "light": "#F9F9F7",
+      "dark": "#0F141C"
+    },
+    "default": {
+      "light": "#FFFFFF",
+      "dark": "#161D28"
+    },
+    "subtle": {
+      "light": "#F3F4F1",
+      "dark": "#1C2533"
+    },
+    "hover": {
+      "light": "#F1F5F9",
+      "dark": "#222D3D"
+    },
+    "selected": {
+      "light": "#EFF6FF",
+      "dark": "#1B2C44"
+    }
+  },
+  "text": {
+    "primary": {
+      "light": "#0F172A",
+      "dark": "#F1F5F9"
+    },
+    "secondary": {
+      "light": "#475569",
+      "dark": "#94A3B8"
+    },
+    "muted": {
+      "light": "#64748B",
+      "dark": "#94A3B8"
+    }
+  },
+  "brand": {
+    "primary": {
+      "light": "#1B365D",
+      "dark": "#93C5FD"
+    },
+    "accentText": {
+      "light": "#0F766E",
+      "dark": "#2DD4BF"
+    },
+    "accentGraphic": {
+      "light": "#0D9488",
+      "dark": "#2DD4BF"
+    }
+  },
+  "epistemic": {
+    "observed": {
+      "bg": "#F1F5F9",
+      "fg": "#1E293B",
+      "border": "#CBD5E1",
+      "borderStyle": "solid"
+    },
+    "normalized": {
+      "bg": "#F8FAFC",
+      "fg": "#1B365D",
+      "accentLeft": "#1B365D",
+      "borderStyle": "solid"
+    },
+    "missingInSource": {
+      "bg": "transparent",
+      "fg": "#64748B",
+      "symbol": "—",
+      "fontStyle": "italic",
+      "hatch": true
+    },
+    "aiSuggestion": {
+      "bg": "#EEF2FF",
+      "fg": "#3730A3",
+      "border": "#6366F1",
+      "borderStyle": "dashed"
+    },
+    "humanValidated": {
+      "bg": "#F0FDF4",
+      "fg": "#166534",
+      "border": "#BBF7D0",
+      "borderStyle": "solid"
+    }
+  },
+  "layers": {
+    "bronze": {
+      "bg": "#FDF6EE",
+      "fg": "#7C3F14",
+      "edge": "#9A5B25"
+    },
+    "silver": {
+      "bg": "#F1F5F9",
+      "fg": "#334155",
+      "edge": "#475569"
+    },
+    "gold": {
+      "bg": "#FEFCE8",
+      "fg": "#854D0E",
+      "edge": "#A16207"
+    }
+  },
+  "status": {
+    "error": {
+      "bg": "#FEF2F2",
+      "fg": "#B91C1C",
+      "border": "#FECACA"
+    },
+    "warning": {
+      "bg": "#FFFBEB",
+      "fg": "#92400E",
+      "border": "#FDE68A"
+    },
+    "info": {
+      "bg": "#F1F5F9",
+      "fg": "#334155",
+      "border": "#CBD5E1"
+    }
+  },
+  "dataviz": {
+    "sequentialJaccard": [
+      "#F8FAFC",
+      "#CCFBF1",
+      "#5EEAD4",
+      "#0D9488",
+      "#1F4E78",
+      "#132642"
+    ],
+    "divergingZScore": [
+      "#B91C1C",
+      "#FCA5A5",
+      "#F1F5F9",
+      "#5EEAD4",
+      "#0F766E"
+    ],
+    "categoricalSafe": [
+      "#1B365D",
+      "#0F766E",
+      "#B45309",
+      "#6366F1",
+      "#9A5B25",
+      "#475569"
+    ],
+    "diagonalCell": {
+      "bg": "#F1F5F9",
+      "fg": "#64748B",
+      "symbol": "—"
+    }
+  }
+}

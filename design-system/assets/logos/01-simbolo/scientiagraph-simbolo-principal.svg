@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none" role="img" aria-label="ScientiaGraph Símbolo (principal)">
+  <g class="sg-edges" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M 36.0 29.0 Q 65.1 19.5 92.0 34.0" stroke="#0F766E" stroke-width="3.2"/>
+    <path d="M 36.0 29.0 Q 51.6 41.2 62.0 58.0" stroke="#1B365D" stroke-width="3.2"/>
+    <path d="M 92.0 34.0 Q 80.1 49.9 62.0 58.0" stroke="#0F766E" stroke-width="3.2"/>
+    <path d="M 36.0 29.0 Q 17.1 46.7 23.0 72.0" stroke="#1B365D" stroke-width="3.2"/>
+    <path d="M 36.0 29.0 Q 33.5 53.7 42.0 77.0" stroke="#0F766E" stroke-width="3.2"/>
+    <path d="M 23.0 72.0 Q 31.7 77.4 42.0 77.0" stroke="#1B365D" stroke-width="3.2"/>
+    <path d="M 42.0 77.0 Q 54.8 70.4 62.0 58.0" stroke="#1B365D" stroke-width="3.2"/>
+    <path d="M 42.0 77.0 Q 43.7 88.9 50.0 99.0" stroke="#9A5B25" stroke-width="3.2"/>
+    <path d="M 62.0 58.0 Q 77.9 69.0 87.0 86.0" stroke="#9A5B25" stroke-width="3.2"/>
+    <path d="M 92.0 34.0 Q 101.4 61.1 87.0 86.0" stroke="#A16207" stroke-width="3.2"/>
+    <path d="M 92.0 34.0 Q 82.8 74.1 50.0 99.0" stroke="#0F766E" stroke-width="3.2"/>
+    <path d="M 50.0 99.0 Q 71.3 100.5 87.0 86.0" stroke="#9A5B25" stroke-width="3.2"/>
+  </g>
+  <g class="sg-nodes">
+    <circle id="N0" cx="62.0" cy="58.0" r="11.2" fill="#1B365D"/>
+    <circle id="N1" cx="36.0" cy="29.0" r="8.6" fill="#0F766E"/>
+    <circle id="N2" cx="92.0" cy="34.0" r="8.6" fill="#0F766E"/>
+    <circle id="N3" cx="23.0" cy="72.0" r="5.2" fill="#1B365D"/>
+    <circle id="N4" cx="42.0" cy="77.0" r="5.4" fill="#1B365D"/>
+    <circle id="N5" cx="50.0" cy="99.0" r="6.2" fill="#9A5B25"/>
+    <circle id="N6" cx="87.0" cy="86.0" r="7.2" fill="#A16207"/>
+  </g>
+</svg>
