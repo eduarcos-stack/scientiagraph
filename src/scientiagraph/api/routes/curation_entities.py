@@ -22,7 +22,7 @@ from scientiagraph.silver.external_reconciler import (
     lookup_orcid_public,
     reconcile_institution_ror,
 )
-from scientiagraph.ui.pages_curation import assign_term_category, create_thematic_category
+from scientiagraph.silver.thematic import assign_term_category, create_thematic_category
 
 router = APIRouter(prefix="/curation", tags=["curation-entities"])
 

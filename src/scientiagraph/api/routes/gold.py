@@ -41,7 +41,7 @@ from scientiagraph.gold.sensitivity_and_null import (
     run_permutation_null_model,
     run_sensitivity_analysis,
 )
-from scientiagraph.ui.pages_analysis import save_custom_periodization_scheme
+from scientiagraph.gold.reproducibility import save_custom_periodization_scheme
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/gold", tags=["gold"])

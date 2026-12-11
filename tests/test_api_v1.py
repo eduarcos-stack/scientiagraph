@@ -394,3 +394,29 @@ def test_remaining_six_screens_endpoints(client_modo_a: TestClient) -> None:
     man = client_modo_a.get("/api/v1/exports/manifest-json?esquema_id=bienal_2016_2025")
     assert man.status_code == 200
     assert man.json()["platform"] == "ScientiaGraph"
+
+
+def test_spa_static_serving_and_api_404_isolation(api_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><html><body>ScientiaGraph SPA</body></html>", encoding="utf-8")
+    (dist / "assets" / "app.js").write_text("console.log('ok');", encoding="utf-8")
+
+    monkeypatch.setenv("SCIENTIAGRAPH_DB", str(api_db))
+    monkeypatch.delenv("SCIENTIAGRAPH_DATABASE_URL", raising=False)
+    monkeypatch.delenv("SCIENTIAGRAPH_APP_PASSWORD", raising=False)
+    monkeypatch.setenv("SCIENTIAGRAPH_FRONTEND_DIST", str(dist))
+
+    client = TestClient(create_app())
+    root = client.get("/")
+    assert root.status_code == 200
+    assert "ScientiaGraph SPA" in root.text
+
+    asset = client.get("/assets/app.js")
+    assert asset.status_code == 200
+    assert "console.log" in asset.text
+
+    # Rota desconhecida sob /api/ continua devolvendo 404 JSON (nunca HTML do SPA)
+    api_404 = client.get("/api/v1/nao-existe")
+    assert api_404.status_code == 404
+    assert "error" in api_404.json()

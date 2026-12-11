@@ -21,7 +21,7 @@ from scientiagraph.gold.gephi_exporter import export_gold_products_from_db
 from scientiagraph.silver.curation import revert_curation_decision
 from scientiagraph.silver.openrefine_bridge import export_openrefine_tables
 from scientiagraph.ui.docx_exporter import markdown_to_docx_bytes
-from scientiagraph.ui.pages_analysis import build_reproducibility_report_markdown
+from scientiagraph.gold.reproducibility import build_reproducibility_report_markdown
 from scientiagraph.ui.pdf_exporter import markdown_to_pdf_bytes
 
 router = APIRouter(tags=["governance-exports"])

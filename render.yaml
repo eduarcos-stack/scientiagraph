@@ -1,0 +1,20 @@
+# Render Blueprint — Deploy unificado do ScientiaGraph (React 19 + FastAPI + Supabase Modo B)
+# Documentação: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: scientiagraph-webapp
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: virginia
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: SCIENTIAGRAPH_DATABASE_URL
+        sync: false
+      - key: SCIENTIAGRAPH_APP_PASSWORD
+        sync: false
+      - key: SCIENTIAGRAPH_AUTH_SECRET
+        generateValue: true
+      - key: SCIENTIAGRAPH_FRONTEND_DIST
+        value: /app/frontend/dist

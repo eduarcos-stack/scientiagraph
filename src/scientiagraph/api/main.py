@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import logging
 import os
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from scientiagraph import __version__
 from scientiagraph.api.routes import (
@@ -94,6 +96,35 @@ def create_app() -> FastAPI:
     app.include_router(curation_entities.router, prefix=prefix)
     app.include_router(gold.router, prefix=prefix)
     app.include_router(governance_exports.router, prefix=prefix)
+
+    # Em produção (container único Docker / Render), serve o build estático `frontend/dist/`
+    # na mesma origem HTTPS (zero CORS, zero exposição de segredos no bundle).
+    dist_env = os.environ.get("SCIENTIAGRAPH_FRONTEND_DIST", "").strip()
+    if dist_env:
+        dist_dir = Path(dist_env)
+    else:
+        dist_dir = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+
+    index_html = dist_dir / "index.html"
+    if index_html.is_file():
+        assets_dir = dist_dir / "assets"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+        dist_root_resolved = dist_dir.resolve()
+
+        @app.get("/", include_in_schema=False)
+        async def serve_spa_root() -> FileResponse:
+            return FileResponse(str(index_html))
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def serve_spa_fallback(full_path: str) -> FileResponse:
+            if full_path.startswith("api/") or full_path == "api":
+                raise HTTPException(status_code=404, detail="Endpoint da API não encontrado.")
+            candidate = (dist_dir / full_path).resolve()
+            if candidate.is_file() and str(candidate).startswith(str(dist_root_resolved)):
+                return FileResponse(str(candidate))
+            return FileResponse(str(index_html))
 
     return app
 
