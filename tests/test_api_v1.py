@@ -322,3 +322,75 @@ def test_gold_endpoints_and_reproducibility_export(client_modo_a: TestClient) ->
     exp = client_modo_a.get("/api/v1/exports/reproducibility-md")
     assert exp.status_code == 200
     assert "ScientiaGraph" in exp.text
+
+
+def test_remaining_six_screens_endpoints(client_modo_a: TestClient) -> None:
+    # Tela 2 — Bronze & Portais OJS
+    br = client_modo_a.get("/api/v1/bronze/overview")
+    assert br.status_code == 200
+    br_body = br.json()
+    assert br_body["total_files"] >= 1
+    assert len(br_body["portals"]) == 17
+
+    # Tela 4 — Fila VAL-008
+    v8 = client_modo_a.get("/api/v1/curation/authors/val008")
+    assert v8.status_code == 200
+    assert isinstance(v8.json(), list)
+
+    # Tela 5 — Instituições & Endogenia (RACB sem afiliação -> cobertura_institucional_pct is None)
+    ins = client_modo_a.get("/api/v1/curation/institutions?page=1&page_size=10")
+    assert ins.status_code == 200
+    ins_body = ins.json()
+    assert ins_body["total_active"] >= 2
+    assert len(ins_body["endogeny"]) == 17
+    racb_end = next(e for e in ins_body["endogeny"] if e["sigla"] == "RACB")
+    assert racb_end["cobertura_institucional_pct"] is None
+    assert racb_end["ressalva_lt_50"] is True
+
+    # Tela 6 — Curadoria Temática (criar categoria + listar termos + atribuir com DEC)
+    cat = client_modo_a.post(
+        "/api/v1/curation/thematic/categories",
+        json={"rotulo": "Estudos Métricos da Informação", "definicao": "Bibliometria e redes", "reviewer": "Eduardo"},
+    )
+    assert cat.status_code == 200
+    cat_id = cat.json()["cat_id"]
+
+    thm = client_modo_a.get("/api/v1/curation/thematic/overview?page=1&page_size=10")
+    assert thm.status_code == 200
+    thm_body = thm.json()
+    assert any(c["cat_id"] == cat_id for c in thm_body["categories"])
+    if thm_body["terms"]["items"]:
+        tid = thm_body["terms"]["items"][0]["termo_aut_id"]
+        asg = client_modo_a.post(
+            f"/api/v1/curation/thematic/terms/{tid}/assign",
+            json={"cat_id": cat_id, "reviewer": "Eduardo", "justification": "Classificação de teste no TBCI."},
+        )
+        assert asg.status_code == 200
+        assert asg.json()["dec_id"].startswith("DEC-")
+
+    # Tela 7 — Sensibilidade & Modelo Nulo
+    client_modo_a.post("/api/v1/gold/run", json={"esquema_id": "bienal_2016_2025"})
+    sens = client_modo_a.get("/api/v1/gold/sensitivity?esquema_id=bienal_2016_2025")
+    assert sens.status_code == 200
+    assert "corpus_atual_completo" in sens.json()["cenarios"]
+
+    nm = client_modo_a.post(
+        "/api/v1/gold/null-model",
+        json={"esquema_id": "bienal_2016_2025", "n_permutations": 20, "seed": 42},
+    )
+    assert nm.status_code == 200
+    assert "por_transicao" in nm.json()
+    assert "top_15_fluxos_direcionados" in nm.json()
+
+    # Tela 10 — Catálogo, DOCX Word A4 e Manifesto JSON
+    ecat = client_modo_a.get("/api/v1/exports/catalog?esquema_id=bienal_2016_2025")
+    assert ecat.status_code == 200
+    assert ecat.json()["artigos"] >= 2
+
+    docx = client_modo_a.get("/api/v1/exports/reproducibility-docx?esquema_id=bienal_2016_2025")
+    assert docx.status_code == 200
+    assert docx.content[:2] == b"PK"
+
+    man = client_modo_a.get("/api/v1/exports/manifest-json?esquema_id=bienal_2016_2025")
+    assert man.status_code == 200
+    assert man.json()["platform"] == "ScientiaGraph"

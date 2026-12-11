@@ -11,13 +11,16 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
+from scientiagraph import __version__
 from scientiagraph.api.deps import get_active_reviewer, get_db
 from scientiagraph.api.schemas import DecisionHistoryItem, DecisionResponse, RevertRequest
+from scientiagraph.config import load_config
 from scientiagraph.db.connection import utc_now_iso
 from scientiagraph.gold.abductive import build_abductive_markdown
 from scientiagraph.gold.gephi_exporter import export_gold_products_from_db
 from scientiagraph.silver.curation import revert_curation_decision
 from scientiagraph.silver.openrefine_bridge import export_openrefine_tables
+from scientiagraph.ui.docx_exporter import markdown_to_docx_bytes
 from scientiagraph.ui.pages_analysis import build_reproducibility_report_markdown
 from scientiagraph.ui.pdf_exporter import markdown_to_pdf_bytes
 
@@ -132,6 +135,43 @@ def revert_decision(
     )
 
 
+@router.get("/exports/catalog")
+def get_export_catalog(
+    esquema_id: str = Query(default="bienal_2016_2025"),
+    conn: Any = Depends(get_db),
+    _reviewer: str = Depends(get_active_reviewer),
+) -> dict[str, Any]:
+    cfg = load_config()
+    counts = conn.execute(
+        """
+        SELECT
+            (SELECT COUNT(*) FROM artigo) AS artigos,
+            (SELECT COUNT(*) FROM ocorrencia_autoria) AS autorias,
+            (SELECT COUNT(DISTINCT per_id) FROM artigo) AS periodicos_ativos,
+            (SELECT COUNT(*) FROM decisao_curadoria WHERE revertida = 0) AS decisoes_ativas,
+            (SELECT COUNT(*) FROM gold_movimentacao WHERE esquema_id = ?) AS gold_arestas,
+            (SELECT COUNT(*) FROM gold_jaccard WHERE esquema_id = ?) AS gold_jaccard_rows
+        """,
+        (esquema_id, esquema_id),
+    ).fetchone()
+    schemes = [
+        {"esquema_id": r["esquema_id"], "nome": r["nome"], "eh_padrao": bool(r["eh_padrao"])}
+        for r in conn.execute("SELECT esquema_id, nome, eh_padrao FROM esquema_periodizacao ORDER BY eh_padrao DESC, esquema_id").fetchall()
+    ]
+    return {
+        "esquema_id": esquema_id,
+        "version": __version__,
+        "config_hash": cfg.config_hash[:12],
+        "utc": utc_now_iso(),
+        "artigos": int(counts["artigos"] or 0),
+        "autorias": int(counts["autorias"] or 0),
+        "periodicos_ativos": int(counts["periodicos_ativos"] or 0),
+        "decisoes_ativas": int(counts["decisoes_ativas"] or 0),
+        "gold_ready": int(counts["gold_arestas"] or 0) > 0 or int(counts["gold_jaccard_rows"] or 0) > 0,
+        "schemes": schemes,
+    }
+
+
 @router.get("/exports/{fmt}")
 def export_artifact(
     fmt: str,
@@ -155,6 +195,14 @@ def export_artifact(
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="relatorio_reprodutibilidade_{esquema_id}.pdf"'},
         )
+    if fmt_clean == "reproducibility-docx":
+        md = build_reproducibility_report_markdown(conn, esquema_id)
+        docx_bytes = markdown_to_docx_bytes(md, header_title=f"ScientiaGraph — Relatório de Reprodutibilidade ({esquema_id})")
+        return Response(
+            content=docx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f'attachment; filename="relatorio_reprodutibilidade_{esquema_id}.docx"'},
+        )
     if fmt_clean == "abductive-md":
         md = build_abductive_markdown(conn)
         return Response(
@@ -169,6 +217,36 @@ def export_artifact(
             content=pdf_bytes,
             media_type="application/pdf",
             headers={"Content-Disposition": 'attachment; filename="quadro_abdutivo.pdf"'},
+        )
+    if fmt_clean == "abductive-docx":
+        md = build_abductive_markdown(conn)
+        docx_bytes = markdown_to_docx_bytes(md, header_title="ScientiaGraph — Quadro de Interpretação Abdutiva")
+        return Response(
+            content=docx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": 'attachment; filename="quadro_abdutivo.docx"'},
+        )
+    if fmt_clean == "manifest-json":
+        cfg = load_config()
+        decs = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT decisao_id, entidade_tipo, acao, responsavel, decidido_em FROM decisao_curadoria WHERE revertida = 0 ORDER BY decidido_em DESC LIMIT 500"
+            ).fetchall()
+        ]
+        manifest = {
+            "platform": "ScientiaGraph",
+            "version": __version__,
+            "esquema_id": esquema_id,
+            "config_hash": cfg.config_hash,
+            "generated_at_utc": utc_now_iso(),
+            "active_decisions_count": len(decs),
+            "active_decisions": decs,
+        }
+        return Response(
+            content=json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"),
+            media_type="application/json; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="manifesto_scientiagraph_{esquema_id}.json"'},
         )
     if fmt_clean == "gold-gephi-zip":
         with tempfile.TemporaryDirectory() as td:
@@ -205,7 +283,7 @@ def export_artifact(
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
         detail=(
-            f"Formato '{fmt}' não suportado. Use: reproducibility-md, reproducibility-pdf, "
-            "abductive-md, abductive-pdf, gold-gephi-zip ou openrefine-zip."
+            f"Formato '{fmt}' não suportado. Use: reproducibility-md, reproducibility-pdf, reproducibility-docx, "
+            "abductive-md, abductive-pdf, abductive-docx, manifest-json, gold-gephi-zip ou openrefine-zip."
         ),
     )

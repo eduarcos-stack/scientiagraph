@@ -38,9 +38,15 @@ import type {
 } from './shared/types';
 import { ApiErrorBanner, ScientiaGraphLogo, SkeletonPanel } from './components/EpistemicPrimitives';
 import { QualityDashboardScreen } from './pages/QualityDashboardScreen';
+import { BronzeOjsScreen } from './pages/BronzeOjsScreen';
 import { ForensicExplorerScreen } from './pages/ForensicExplorerScreen';
+import { AuthorsCurationScreen } from './pages/AuthorsCurationScreen';
+import { InstitutionsCurationScreen } from './pages/InstitutionsCurationScreen';
+import { ThematicCurationScreen } from './pages/ThematicCurationScreen';
+import { PeriodizationNullScreen } from './pages/PeriodizationNullScreen';
 import { BatchStudioScreen } from './pages/BatchStudioScreen';
 import { NetworksGoldScreen } from './pages/NetworksGoldScreen';
+import { ExportsScreen } from './pages/ExportsScreen';
 import { PhasePlaceholderScreen } from './pages/PhasePlaceholders';
 
 interface NavScreenItem {
@@ -919,6 +925,10 @@ export default function App() {
             />
           )}
 
+          {activeScreenId === 'tela-2' && (
+            <BronzeOjsScreen onOpenForensicForJournal={handleOpenForensicForJournal} />
+          )}
+
           {activeScreenId === 'tela-3' && (
             <ForensicExplorerScreen
               initialJournalFilter={forensicJournalFilter}
@@ -926,13 +936,44 @@ export default function App() {
             />
           )}
 
-          {activeScreenId === 'tela-11' && (
-            <BatchStudioScreen
+          {activeScreenId === 'tela-4' && (
+            <AuthorsCurationScreen
               reviewerName={reviewerName}
-              reloadNonce={clusterReloadNonce}
-              onApproveCluster={handleApproveCluster}
-              onPendingCountChange={setPendingClustersCount}
+              onDecisionRecorded={(msg) => {
+                showToast(msg);
+                void loadDecisions();
+              }}
               onNavigateToHistory={() => setActiveScreenId('tela-9')}
+            />
+          )}
+
+          {activeScreenId === 'tela-5' && (
+            <InstitutionsCurationScreen
+              reviewerName={reviewerName}
+              onDecisionRecorded={(msg) => {
+                showToast(msg);
+                void loadDecisions();
+              }}
+              onNavigateBatchStudio={() => setActiveScreenId('tela-11')}
+            />
+          )}
+
+          {activeScreenId === 'tela-6' && (
+            <ThematicCurationScreen
+              reviewerName={reviewerName}
+              onDecisionRecorded={(msg) => {
+                showToast(msg);
+                void loadDecisions();
+              }}
+              onNavigateBatchStudio={() => setActiveScreenId('tela-11')}
+            />
+          )}
+
+          {activeScreenId === 'tela-7' && (
+            <PeriodizationNullScreen
+              reviewerName={reviewerName}
+              onGoldUpdated={(msg) => showToast(msg)}
+              onNavigateNetworks={() => setActiveScreenId('tela-8')}
             />
           )}
 
@@ -944,15 +985,29 @@ export default function App() {
             />
           )}
 
-          {!['tela-1', 'tela-3', 'tela-11', 'tela-8'].includes(activeScreenId) && (
+          {activeScreenId === 'tela-9' && (
             <PhasePlaceholderScreen
-              screenId={activeScreenId}
+              screenId="tela-9"
               decisions={decisions}
               reviewerName={reviewerName}
               onRevertDecision={(decId, just) => {
                 void handleRevertDecision(decId, just);
               }}
               onNavigateScreen={setActiveScreenId}
+            />
+          )}
+
+          {activeScreenId === 'tela-10' && (
+            <ExportsScreen onNavigateNetworks={() => setActiveScreenId('tela-8')} />
+          )}
+
+          {activeScreenId === 'tela-11' && (
+            <BatchStudioScreen
+              reviewerName={reviewerName}
+              reloadNonce={clusterReloadNonce}
+              onApproveCluster={handleApproveCluster}
+              onPendingCountChange={setPendingClustersCount}
+              onNavigateToHistory={() => setActiveScreenId('tela-9')}
             />
           )}
         </main>

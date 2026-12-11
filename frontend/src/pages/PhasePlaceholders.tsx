@@ -230,7 +230,9 @@ export const PhasePlaceholderScreen: React.FC<PhasePlaceholderScreenProps> = ({
           <div className="flex items-center gap-2 mb-1.5">
             <LayerTag layer={spec.camada} />
             <span className="sg-tabular text-[11.5px] text-[var(--sg-fg-muted)]">
-              CONTRATO FUNCIONAL PREVISTO · {spec.numero.toUpperCase()}
+              {screenId === 'tela-9'
+                ? 'GOVERNANÇA EPISTÊMICA · AUDITORIA & REVERSÃO INTEGRAL'
+                : `CONTRATO FUNCIONAL PREVISTO · ${spec.numero.toUpperCase()}`}
             </span>
           </div>
           <h1 className="text-[20px] font-semibold tracking-tight text-[var(--sg-fg-primary)]">
@@ -281,6 +283,11 @@ export const PhasePlaceholderScreen: React.FC<PhasePlaceholderScreenProps> = ({
           </div>
 
           <div className="divide-y divide-[var(--sg-border-default)]">
+            {decisions.length === 0 && (
+              <div className="p-8 text-center text-[13px] text-[var(--sg-fg-muted)]">
+                Nenhuma decisão de curadoria registrada ainda. Aprove uma ação nas Telas 4, 5, 6 ou 11 para visualizar a trilha auditável aqui.
+              </div>
+            )}
             {decisions.map((dec) => (
               <div key={dec.dec_id} className="p-4 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                 <div className="space-y-1.5 flex-1">
@@ -335,7 +342,8 @@ export const PhasePlaceholderScreen: React.FC<PhasePlaceholderScreenProps> = ({
         </section>
       )}
 
-      {/* Contrato estruturado da tela */}
+      {/* Contrato estruturado apenas se não for Tela 9 */}
+      {screenId !== 'tela-9' && (
       <section
         className={`${stratumClass} rounded-[8px] border p-5 space-y-5`}
         style={{
@@ -429,6 +437,7 @@ export const PhasePlaceholderScreen: React.FC<PhasePlaceholderScreenProps> = ({
           </div>
         </div>
       </section>
+      )}
 
       {/* Modal de reversão em 1 clique na Tela 9 */}
       <ConfirmDecisionModal

@@ -17,7 +17,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from scientiagraph import __version__
-from scientiagraph.api.routes import curation, dashboard_forensic, gold, governance_exports, health_auth
+from scientiagraph.api.routes import (
+    bronze_ojs,
+    curation,
+    curation_entities,
+    dashboard_forensic,
+    gold,
+    governance_exports,
+    health_auth,
+)
 
 logger = logging.getLogger("scientiagraph.api")
 
@@ -81,7 +89,9 @@ def create_app() -> FastAPI:
     prefix = "/api/v1"
     app.include_router(health_auth.router, prefix=prefix)
     app.include_router(dashboard_forensic.router, prefix=prefix)
+    app.include_router(bronze_ojs.router, prefix=prefix)
     app.include_router(curation.router, prefix=prefix)
+    app.include_router(curation_entities.router, prefix=prefix)
     app.include_router(gold.router, prefix=prefix)
     app.include_router(governance_exports.router, prefix=prefix)
 

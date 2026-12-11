@@ -275,3 +275,358 @@ export interface AbductiveBoardResponse {
   blocks: AbductiveBlock[];
   total_hypotheses: number;
 }
+
+// ---------------------------------------------------------------------------
+// Tela 2 — Corpus Bronze & Auditoria OJS / OAI-PMH
+// ---------------------------------------------------------------------------
+
+export interface BronzeFileItem {
+  arquivo_id: string;
+  nome_arquivo: string;
+  caminho_relativo: string;
+  extensao: string;
+  tamanho_bytes: number;
+  sha256: string;
+  papel_detectado: string;
+  periodico_inferido: string | null;
+  eh_duplicata_conteudo: boolean;
+  ingested_at: string;
+}
+
+export interface PipelineRunItem {
+  run_id: string;
+  stage: string;
+  status: string;
+  started_at: string;
+  finished_at: string | null;
+  config_hash: string;
+  code_version: string;
+  notes: string | null;
+}
+
+export interface MethodologicalDivergenceItem {
+  div_id: string;
+  codigo: string;
+  categoria: string;
+  titulo: string;
+  descricao: string;
+  fontes_conflitantes: string;
+  status: string;
+  decisao_pesquisador: string | null;
+  decidido_por: string | null;
+  decidido_em: string | null;
+}
+
+export interface JournalPortalItem {
+  per_id: string;
+  sigla: string;
+  titulo: string;
+  url_portal: string | null;
+  url_acervo_ojs: string | null;
+  url_edicao_atual: string | null;
+  endpoint_oai: string | null;
+  url_oai_identify: string | null;
+  fasciculos_banco: number;
+  artigos_banco: number;
+}
+
+export interface BronzeOverviewResponse {
+  total_files: number;
+  unique_sha256: number;
+  duplicate_files: number;
+  total_raw_rows: number;
+  files: BronzeFileItem[];
+  runs: PipelineRunItem[];
+  divergences: MethodologicalDivergenceItem[];
+  portals: JournalPortalItem[];
+}
+
+export interface OjsComparisonRow {
+  status_confronto: 'presente_em_ambos' | 'somente_no_portal' | 'somente_no_banco';
+  ano: number | null;
+  rotulo_portal: string | null;
+  rotulo_banco: string | null;
+  n_artigos_banco: number;
+  url_edicao: string | null;
+}
+
+export interface OjsByYearRow {
+  ano: number;
+  fasciculos_portal: number;
+  fasciculos_banco: number;
+  somente_no_portal: number;
+  artigos_banco: number;
+}
+
+export interface OjsAuditResponse {
+  per_id: string;
+  sigla: string;
+  titulo: string;
+  archive_url: string | null;
+  pages_fetched: number;
+  portal_issues_total: number;
+  errors: string[];
+  comparison: {
+    per_id: string;
+    recorte_anos: string;
+    counts: {
+      presente_em_ambos: number;
+      somente_no_portal: number;
+      somente_no_banco: number;
+    };
+    rows: OjsComparisonRow[];
+    by_year: OjsByYearRow[];
+  };
+  oai_sample: Record<string, unknown> | null;
+  read_only: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Tela 4 — Desambiguação de Autores & VAL-008
+// ---------------------------------------------------------------------------
+
+export interface AuthorCandidateItem {
+  cand_id: string;
+  entidade_a_id: string;
+  entidade_b_id: string;
+  score_deterministico: number;
+  regra_disparo: string;
+  status: string;
+  evidencias: Record<string, unknown>;
+  sugestao_ia: Record<string, unknown> | null;
+  sugestao_ia_read_only: boolean;
+}
+
+export interface Val008OccurrenceItem {
+  oco_id: string;
+  ordem: number;
+  nome_original: string;
+  orcid_original: string | null;
+  orcid_normalizado: string | null;
+  afiliacao_original: string | null;
+  status_validacao: string;
+}
+
+export interface Val008ConflictItem {
+  achado_id: string;
+  art_id: string;
+  journal_sigla: string;
+  ano: number | null;
+  titulo: string;
+  url_ojs: string | null;
+  orcid_conflitante: string | null;
+  mensagem: string;
+  ocorrencias: Val008OccurrenceItem[];
+}
+
+export interface OrcidLookupResponse {
+  orcid: string;
+  url_publica: string;
+  nome_oficial?: string | null;
+  credit_name?: string | null;
+  outros_nomes?: string[];
+  cache_hit: boolean;
+  erro: string | null;
+  read_only: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Tela 5 — Instituições, ROR & Endogenia
+// ---------------------------------------------------------------------------
+
+export interface InstitutionRowItem {
+  ins_id: string;
+  nome_canonico: string;
+  sigla: string | null;
+  pais: string | null;
+  uf: string | null;
+  ror_id: string | null;
+  status_curadoria: string;
+  n_ocorrencias: number;
+  n_artigos: number;
+  variantes: string[];
+}
+
+export interface JournalEndogenyRow {
+  per_id: string;
+  sigla: string;
+  titulo: string;
+  instituicao_editora: string | null;
+  autorias_total: number;
+  autorias_com_afil: number;
+  cobertura_institucional_pct: number | null;
+  ressalva_lt_50: boolean;
+  autorias_endogenas: number;
+  taxa_endogenia_pct: number | null;
+}
+
+export interface InstitutionsOverviewResponse {
+  total_active: number;
+  with_ror: number;
+  without_ror: number;
+  page: number;
+  page_size: number;
+  total_filtered: number;
+  total_pages: number;
+  items: InstitutionRowItem[];
+  endogeny: JournalEndogenyRow[];
+}
+
+export interface RorCandidate {
+  ror_id: string;
+  nome_oficial: string;
+  sigla: string | null;
+  pais: string | null;
+  score: number;
+  chosen?: boolean;
+}
+
+export interface RorLookupResponse {
+  ins_id: string;
+  query: string;
+  provedor: string;
+  cache_hit: boolean;
+  url: string;
+  melhor_sugestao: RorCandidate | null;
+  candidatos: RorCandidate[];
+  erro: string | null;
+  read_only: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Tela 6 — Curadoria Temática & Vocabulário Controlado
+// ---------------------------------------------------------------------------
+
+export interface ThematicCategoryItem {
+  cat_id: string;
+  rotulo: string;
+  definicao: string | null;
+  vocabulario_versao: string;
+  n_termos: number;
+  n_artigos: number;
+}
+
+export interface ThematicTermItem {
+  termo_aut_id: string;
+  termo_normalizado: string;
+  cat_id: string | null;
+  cat_rotulo: string | null;
+  status_curadoria: string;
+  n_ocorrencias: number;
+  n_artigos: number;
+}
+
+export interface CompoundKeywordItem {
+  pal_id: string;
+  art_id: string;
+  journal_sigla: string;
+  termo_original: string;
+  tokens_preview: string[];
+}
+
+export interface ThematicOverviewResponse {
+  total_terms: number;
+  classified_terms: number;
+  compound_pending_total: number;
+  categories: ThematicCategoryItem[];
+  terms: PaginatedResponse<ThematicTermItem>;
+  compound_samples: CompoundKeywordItem[];
+}
+
+// ---------------------------------------------------------------------------
+// Tela 7 — Periodização, Sensibilidade & Modelo Nulo
+// ---------------------------------------------------------------------------
+
+export interface SchemePeriodItem {
+  code: string;
+  label: string;
+  start_year: number;
+  end_year: number;
+}
+
+export interface PeriodizationSchemeItem {
+  esquema_id: string;
+  nome: string;
+  descricao: string | null;
+  eh_padrao: boolean;
+  periods: SchemePeriodItem[];
+  jaccard_year_range: [number, number];
+}
+
+export interface GoldConfigResponse {
+  schemes: PeriodizationSchemeItem[];
+  default_scheme: string;
+  config_hash: string;
+}
+
+export interface GoldRunResponse {
+  run_id: string;
+  esquema_id: string;
+  presence_rows: number;
+  total_movements: number;
+  jaccard_active_journals: number;
+}
+
+export interface SensitivityScenarioMetrics {
+  periodicos_ativos: number;
+  artigos_distintos: number;
+  autores_distintos: number;
+  total_movimentacoes: number;
+  movimentacoes_por_transicao: Record<string, number>;
+  jaccard_medio_pares_ativos: number;
+}
+
+export interface SensitivityAnalysisResponse {
+  esquema_id: string;
+  cenarios: Record<string, SensitivityScenarioMetrics>;
+  nota_metodologica: string;
+}
+
+export interface NullModelTransitionStat {
+  transicao: string;
+  observado: number;
+  media_nula: number;
+  dp_nulo: number;
+  razao_obs_nulo: number | null;
+  z_score: number | null;
+  p_valor_empirico_bilateral: number;
+}
+
+export interface NullModelFlowStat {
+  origem: string;
+  destino: string;
+  observado_agregado: number;
+  media_nula: number;
+  dp_nulo: number;
+  razao_obs_nulo: number | null;
+  z_score: number | null;
+  p_valor_excesso_unilateral: number;
+}
+
+export interface NullModelResponse {
+  esquema_id: string;
+  n_permutations: number;
+  seed: number;
+  prng: string;
+  only_orcid_confirmed: boolean;
+  premissas_estatisticas: string[];
+  por_transicao: NullModelTransitionStat[];
+  top_15_fluxos_direcionados: NullModelFlowStat[];
+}
+
+// ---------------------------------------------------------------------------
+// Tela 10 — Exportação Científica
+// ---------------------------------------------------------------------------
+
+export interface ExportCatalogResponse {
+  esquema_id: string;
+  version: string;
+  config_hash: string;
+  utc: string;
+  artigos: number;
+  autorias: number;
+  periodicos_ativos: number;
+  decisoes_ativas: number;
+  gold_ready: boolean;
+  schemes: Array<{ esquema_id: string; nome: string; eh_padrao: boolean }>;
+}

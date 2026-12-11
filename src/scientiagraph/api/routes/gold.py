@@ -37,6 +37,12 @@ from scientiagraph.gold.presence import (
     distinct_articles_by_journal_period,
     load_periodization_scheme,
 )
+from scientiagraph.gold.sensitivity_and_null import (
+    run_permutation_null_model,
+    run_sensitivity_analysis,
+)
+from scientiagraph.ui.pages_analysis import save_custom_periodization_scheme
+from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/gold", tags=["gold"])
 
@@ -438,3 +444,73 @@ def get_gold_abductive(
         ),
     ]
     return AbductiveBoardResponse(blocks=blocks, total_hypotheses=len(items))
+
+
+class NullModelRequest(BaseModel):
+    esquema_id: str = "bienal_2016_2025"
+    n_permutations: int = Field(default=200, ge=20, le=1000)
+    seed: int = Field(default=42)
+    only_orcid_confirmed: bool = False
+
+
+class CustomSchemePeriodInput(BaseModel):
+    code: str = Field(..., min_length=1)
+    label: Optional[str] = None
+    start_year: int = Field(..., ge=1990, le=2035)
+    end_year: int = Field(..., ge=1990, le=2035)
+
+
+class CreateSchemeRequest(BaseModel):
+    esquema_id: str = Field(..., min_length=3)
+    nome: str = Field(..., min_length=3)
+    descricao: str = ""
+    periods: list[CustomSchemePeriodInput] = Field(..., min_length=2)
+    jaccard_range: tuple[int, int] = (2015, 2025)
+
+
+@router.get("/sensitivity")
+def get_sensitivity_analysis(
+    esquema_id: str = Query(default="bienal_2016_2025"),
+    conn: Any = Depends(get_db),
+    _reviewer: str = Depends(get_active_reviewer),
+) -> dict[str, Any]:
+    resolved = _resolve_scheme_id(conn, esquema_id)
+    scheme = load_periodization_scheme(conn, resolved)
+    return run_sensitivity_analysis(conn, scheme)
+
+
+@router.post("/null-model")
+def run_null_model_endpoint(
+    payload: NullModelRequest,
+    conn: Any = Depends(get_db),
+    _reviewer: str = Depends(get_active_reviewer),
+) -> dict[str, Any]:
+    resolved = _resolve_scheme_id(conn, payload.esquema_id)
+    scheme = load_periodization_scheme(conn, resolved)
+    return run_permutation_null_model(
+        conn,
+        scheme,
+        n_permutations=payload.n_permutations,
+        seed=payload.seed,
+        only_orcid_confirmed=payload.only_orcid_confirmed,
+    )
+
+
+@router.post("/schemes")
+def create_custom_scheme_endpoint(
+    payload: CreateSchemeRequest,
+    conn: Any = Depends(get_db),
+    _reviewer: str = Depends(get_active_reviewer),
+) -> dict[str, Any]:
+    try:
+        eid = save_custom_periodization_scheme(
+            conn,
+            esquema_id=payload.esquema_id,
+            nome=payload.nome,
+            periods=[p.model_dump() for p in payload.periods],
+            jaccard_range=payload.jaccard_range,
+            descricao=payload.descricao,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return {"esquema_id": eid, "nome": payload.nome.strip()}

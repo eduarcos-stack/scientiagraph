@@ -9,16 +9,29 @@
 import type {
   AbductiveBoardResponse,
   AuditDecisionRecord,
+  AuthorCandidateItem,
   BatchCurationCluster,
+  BronzeOverviewResponse,
   DecisionResponse,
+  ExportCatalogResponse,
   ForensicArticleRecord,
+  GoldConfigResponse,
+  GoldRunResponse,
   HealthResponse,
+  InstitutionsOverviewResponse,
   JaccardMatrixResponse,
   LoginResponse,
   NetworkResponse,
+  NullModelResponse,
+  OjsAuditResponse,
+  OrcidLookupResponse,
   PaginatedResponse,
   ProvenanceResponse,
   QualityDashboardResponse,
+  RorLookupResponse,
+  SensitivityAnalysisResponse,
+  ThematicOverviewResponse,
+  Val008ConflictItem,
 } from '../shared/types';
 
 const API_BASE = ((import.meta as any).env?.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') || '/api/v1';
@@ -157,6 +170,163 @@ export const revertDecisionApi = (decId: string, reviewer: string, justification
     reviewer,
     justification,
   });
+
+// Tela 2 — Bronze & OJS / OAI-PMH
+export const fetchBronzeOverview = () => apiGet<BronzeOverviewResponse>('/bronze/overview');
+
+export const runLiveOjsAuditApi = (payload: {
+  per_id: string;
+  max_pages?: number;
+  min_year?: number;
+  max_year?: number;
+  check_oai?: boolean;
+}) => apiPost<OjsAuditResponse>('/bronze/ojs-audit', payload);
+
+// Tela 4 — Autores & VAL-008
+export const fetchVal008Conflicts = () => apiGet<Val008ConflictItem[]>('/curation/authors/val008');
+
+export const lookupOrcidReadonlyApi = (orcid: string) =>
+  apiPost<OrcidLookupResponse>('/curation/authors/val008/orcid-lookup', { orcid });
+
+export const resolveVal008Api = (payload: {
+  art_id: string;
+  keep_oco_id: string;
+  clear_oco_ids: string[];
+  reviewer: string;
+  justification: string;
+  evidencia_fonte?: string | null;
+}) => apiPost<DecisionResponse>('/curation/authors/val008/resolve', payload);
+
+export const fetchAuthorCandidates = (params?: { status?: string; minScore?: number; limit?: number }) => {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  if (params?.minScore !== undefined) qs.set('min_score', String(params.minScore));
+  if (params?.limit) qs.set('limit', String(params.limit));
+  return apiGet<AuthorCandidateItem[]>(`/curation/authors/candidates?${qs.toString()}`);
+};
+
+export const decideAuthorCandidateApi = (payload: {
+  cand_id: string;
+  decision: 'aprovado' | 'rejeitado' | 'adiado';
+  reviewer: string;
+  justification: string;
+  evidencia_fonte?: string | null;
+}) => apiPost<DecisionResponse>('/curation/authors/merge', payload);
+
+// Tela 5 — Instituições, ROR & Endogenia
+export const fetchInstitutionsOverview = (params: {
+  page: number;
+  pageSize: number;
+  search?: string;
+  onlyWithoutRor?: boolean;
+  status?: string;
+}) => {
+  const qs = new URLSearchParams();
+  qs.set('page', String(params.page));
+  qs.set('page_size', String(params.pageSize));
+  if (params.search && params.search.trim()) qs.set('search', params.search.trim());
+  if (params.onlyWithoutRor) qs.set('only_without_ror', 'true');
+  if (params.status && params.status !== 'todos') qs.set('status', params.status);
+  return apiGet<InstitutionsOverviewResponse>(`/curation/institutions?${qs.toString()}`);
+};
+
+export const lookupInstitutionRorApi = (insId: string) =>
+  apiPost<RorLookupResponse>(`/curation/institutions/${encodeURIComponent(insId)}/ror-lookup`);
+
+export const applyInstitutionRorApi = (
+  insId: string,
+  payload: {
+    ror_id: string;
+    nome_canonico: string;
+    sigla?: string | null;
+    pais?: string | null;
+    reviewer: string;
+    justification: string;
+  }
+) => apiPost<DecisionResponse>(`/curation/institutions/${encodeURIComponent(insId)}/ror-apply`, payload);
+
+// Tela 6 — Curadoria Temática
+export const fetchThematicOverview = (params: {
+  page: number;
+  pageSize: number;
+  search?: string;
+  catId?: string;
+}) => {
+  const qs = new URLSearchParams();
+  qs.set('page', String(params.page));
+  qs.set('page_size', String(params.pageSize));
+  if (params.search && params.search.trim()) qs.set('search', params.search.trim());
+  if (params.catId && params.catId !== 'ALL') qs.set('cat_id', params.catId);
+  return apiGet<ThematicOverviewResponse>(`/curation/thematic/overview?${qs.toString()}`);
+};
+
+export const createThematicCategoryApi = (payload: {
+  rotulo: string;
+  definicao: string;
+  reviewer: string;
+}) => apiPost<{ cat_id: string; rotulo: string }>('/curation/thematic/categories', payload);
+
+export const assignTermCategoryApi = (
+  termoAutId: string,
+  payload: { cat_id: string | null; reviewer: string; justification: string }
+) => apiPost<DecisionResponse>(`/curation/thematic/terms/${encodeURIComponent(termoAutId)}/assign`, payload);
+
+export const splitCompoundKeywordsApi = (payload: {
+  pal_ids: string[];
+  reviewer: string;
+  justification: string;
+}) => apiPost<DecisionResponse>('/curation/thematic/compound/split', payload);
+
+// Tela 7 — Periodização, Sensibilidade & Modelo Nulo
+export const fetchGoldConfig = () => apiGet<GoldConfigResponse>('/gold/config');
+
+export const runGoldBuildApi = (payload: {
+  esquema_id: string;
+  only_orcid_confirmed?: boolean;
+  only_strict_6?: boolean;
+}) => apiPost<GoldRunResponse>('/gold/run', payload);
+
+export const fetchGoldSensitivity = (esquemaId: string) =>
+  apiGet<SensitivityAnalysisResponse>(`/gold/sensitivity?esquema_id=${encodeURIComponent(esquemaId)}`);
+
+export const runNullModelApi = (payload: {
+  esquema_id: string;
+  n_permutations: number;
+  seed?: number;
+  only_orcid_confirmed?: boolean;
+}) => apiPost<NullModelResponse>('/gold/null-model', payload);
+
+export const createCustomSchemeApi = (payload: {
+  esquema_id: string;
+  nome: string;
+  descricao: string;
+  periods: Array<{ code: string; label?: string; start_year: number; end_year: number }>;
+  jaccard_range: [number, number];
+}) => apiPost<{ esquema_id: string; nome: string }>('/gold/schemes', payload);
+
+// Tela 10 — Exportação Científica
+export const fetchExportCatalog = (esquemaId?: string) => {
+  const qs = esquemaId ? `?esquema_id=${encodeURIComponent(esquemaId)}` : '';
+  return apiGet<ExportCatalogResponse>(`/exports/catalog${qs}`);
+};
+
+export async function downloadApiExport(fmt: string, esquemaId: string, fallbackFilename: string) {
+  const url = `${API_BASE}/exports/${encodeURIComponent(fmt)}?esquema_id=${encodeURIComponent(esquemaId)}`;
+  const res = await fetch(url, { headers: buildHeaders() });
+  if (!res.ok) throw new Error(await parseError(res));
+  const blob = await res.blob();
+  const disp = res.headers.get('Content-Disposition') || '';
+  const match = disp.match(/filename="?([^"]+)"?/i);
+  const filename = match?.[1] || fallbackFilename;
+  const objUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(objUrl);
+}
 
 export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });
